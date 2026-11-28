@@ -433,3 +433,28 @@ textarea {
 .color-option input { position: absolute; inset: 0; opacity: 0; margin: 0; }
 .color-option .swatch { width: 28px; height: 28px; border-radius: 6px; }
 .color-option input:checked + .swatch { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+/* Catálogo */
+.cat-search { width: 320px; max-width: 100%; margin: 0; padding: 8px 12px; }
+.uso-filter { margin-bottom: 16px; }
+.uso-chip { border: 2px solid var(--c); background: #fff; color: var(--c); border-radius: 16px; padding: 3px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; text-transform: capitalize; }
+.uso-chip.on { background: var(--c); color: #fff; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.cat-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; cursor: pointer; transition: border-color .12s, box-shadow .12s; }
+.cat-card:hover { border-color: var(--primary); box-shadow: 0 6px 16px rgba(31,95,158,.12); }
+.cat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.cat-code { font-size: 26px; font-weight: 800; letter-spacing: .02em; color: var(--text); background: #fff3c4; border-radius: 8px; padding: 2px 10px; line-height: 1.3; }
+.cat-stock { font-size: 12px; font-weight: 600; color: var(--ok); white-space: nowrap; margin-top: 6px; }
+.cat-usos { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.uso-tag { color: #fff; font-size: 12px; font-weight: 700; border-radius: 12px; padding: 2px 9px; text-transform: capitalize; }
+.cat-line { font-size: 13px; font-weight: 600; color: var(--muted); }
+.cat-desc { font-size: 14px; margin-top: 4px; }
+.cat-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.cat-code-input { font-size: 20px !important; font-weight: 800; }
+.uso-options { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.uso-option { position: relative; margin: 0; cursor: pointer; }
+.uso-option input { position: absolute; inset: 0; opacity: 0; margin: 0; }
+.uso-option span { display: inline-block; border: 2px solid var(--c); color: var(--c); border-radius: 16px; padding: 5px 12px; font-size: 13px; font-weight: 700; text-transform: capitalize; }
+.uso-option input:checked + span { background: var(--c); color: #fff; }
+.uso-option input:checked + span::before { content: "✓ "; }
+.uso-option input:focus-visible + span { outline: 2px solid #b8d3f0; }

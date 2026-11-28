@@ -1,4 +1,4 @@
-// OFICINA (solo felipe y andrea): carpetas "Tareas" y "Stock".
+// OFICINA (solo felipe y andrea): carpetas "Tareas", "Stock" y "Catálogo".
 export async function render(el, ctx, opts = {}) {
   const { sb } = ctx;
   const V = new URL(import.meta.url).search;
@@ -11,16 +11,17 @@ export async function render(el, ctx, opts = {}) {
       const m = await import(`./tareas.js${V}`);
       return m.render(el, ctx, { area: 'oficina', titulo: 'Oficina · Tareas', back });
     }
-    const m = await import(`./stock.js${V}`);
+    const m = await import(`./${cual === 'catalogo' ? 'catalogo' : 'stock'}.js${V}`);
     return m.render(el, ctx, { back });
   }
 
   if (opts.abrir) return abrir(opts.abrir);
 
-  const [pend, mias, stock] = await Promise.all([
+  const [pend, mias, stock, cat] = await Promise.all([
     sb.from('tareas').select('id', { count: 'exact', head: true }).eq('area', 'oficina').neq('estado', 'hecha'),
     sb.from('tareas').select('id', { count: 'exact', head: true }).eq('area', 'oficina').neq('estado', 'hecha').eq('asignado_a', ctx.me.id),
     sb.from('stock').select('cantidad'),
+    sb.from('catalogo').select('id', { count: 'exact', head: true }),
   ]);
   const piezas = (stock.data || []).reduce((a, r) => a + Number(r.cantidad || 0), 0);
   const folderIco = `<svg class="folder-ico" viewBox="0 0 24 24" width="52" height="52" aria-hidden="true">
@@ -41,6 +42,12 @@ export async function render(el, ctx, opts = {}) {
         <span class="folder-name">📦 Stock</span>
         <span class="folder-total">${(stock.data || []).length} perfiles</span>
         <span class="folder-meta">${piezas.toLocaleString('es-AR')} piezas en total</span>
+      </button>
+      <button class="folder" data-open="catalogo">
+        ${folderIco}
+        <span class="folder-name">📘 Catálogo</span>
+        <span class="folder-total">${cat.count || 0} códigos</span>
+        <span class="folder-meta">Código de perfil y para qué sirve</span>
       </button>
     </div>`;
 
