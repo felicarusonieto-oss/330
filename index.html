@@ -160,10 +160,10 @@
             <span class="tile-title">TAREAS TALLER</span>
             <span id="badge-tareas-taller" class="badge hidden"></span>
           </a>
-          <a href="#" class="tile" data-module="tareas-oficina">
+          <a href="#" class="tile oficina-only" data-module="oficina">
             <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 13l2 2 4-4"/></svg>
-            <span class="tile-title">TAREAS OFICINA</span>
+            <span class="tile-title">OFICINA</span>
             <span id="badge-tareas-oficina" class="badge hidden"></span>
           </a>
           <a href="#" class="tile" data-module="recordatorios">
@@ -203,7 +203,7 @@
           <table class="table">
             <thead>
               <tr>
-                <th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Compras y Ventas</th><th>Clave</th><th></th>
+                <th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Compras y Ventas</th><th>Oficina</th><th>Clave</th><th></th>
               </tr>
             </thead>
             <tbody id="users-tbody"></tbody>
@@ -254,6 +254,7 @@
       </label>
       <label class="only-edit check"><input name="active" type="checkbox" /> Activo</label>
       <label class="check"><input name="acceso_comercial" type="checkbox" /> Acceso a Compras y Ventas</label>
+      <label class="check"><input name="acceso_oficina" type="checkbox" /> Acceso a Oficina (tareas y stock)</label>
       <p class="hint only-new">El usuario deberá cambiar la clave en su primer ingreso.</p>
       <p class="msg" data-msg></p>
       <div class="modal-actions">

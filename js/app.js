@@ -69,6 +69,8 @@ function showApp() {
   $$('.admin-only').forEach((el) => el.classList.toggle('hidden', !isAdmin));
   // Compras y Ventas: solo usuarios con acceso comercial (felipe y andrea)
   $$('.comercial-only').forEach((el) => el.classList.toggle('hidden', !me.acceso_comercial));
+  // Oficina (tareas y stock): solo usuarios con acceso a Oficina (felipe y andrea)
+  $$('.oficina-only').forEach((el) => el.classList.toggle('hidden', !me.acceso_oficina));
   $('#current-user').innerHTML =
     `<b>${escapeHtml(me.full_name || me.username)}</b><br><small>${isAdmin ? 'Administrador' : 'Usuario'}</small>`;
   toggleSettings(false);
@@ -117,13 +119,15 @@ const MODULES = {
   monotributo:      { file: 'monotributo', admin: true },
   gastos:           { file: 'gastos',      admin: true },
   'tareas-taller':  { file: 'tareas',      opts: { area: 'taller' } },
-  'tareas-oficina': { file: 'tareas',      opts: { area: 'oficina' } },
+  oficina:          { file: 'oficina',     oficina: true },
+  'tareas-oficina': { file: 'oficina',     oficina: true, opts: { abrir: 'tareas' } },
   recordatorios:    { file: 'recordatorios' },
 };
 
 async function openModule(name) {
   const mod = MODULES[name];
-  if (!mod || (mod.admin && me?.role !== 'admin') || (mod.comercial && !me?.acceso_comercial)) return showPage('home');
+  if (!mod || (mod.admin && me?.role !== 'admin') || (mod.comercial && !me?.acceso_comercial)
+      || (mod.oficina && !me?.acceso_oficina)) return showPage('home');
   showPage('module');
   const el = $('#page-module');
   el.onclick = el.onchange = el.oninput = null; // limpia eventos del módulo anterior
@@ -546,6 +550,7 @@ function renderUsers() {
       </td>
       <td>${u.active ? '<span class="tag ok">Activo</span>' : '<span class="tag off">Inactivo</span>'}</td>
       <td>${u.acceso_comercial ? '<span class="tag ok">✓ Sí</span>' : '<span class="muted">No</span>'}</td>
+      <td>${u.acceso_oficina ? '<span class="tag ok">✓ Sí</span>' : '<span class="muted">No</span>'}</td>
       <td>${u.must_change_password ? '<span class="tag pending">Debe cambiarla</span>' : '—'}</td>
       <td class="actions">
         <button class="btn small" data-edit="${u.id}">Editar</button>
@@ -627,6 +632,7 @@ function openUserDialog(user) {
     f.role.value = user.role;
     f.active.checked = user.active;
     f.acceso_comercial.checked = !!user.acceso_comercial;
+    f.acceso_oficina.checked = !!user.acceso_oficina;
   }
   dlg.showModal();
 }
@@ -657,6 +663,10 @@ $('#user-form').addEventListener('submit', async (e) => {
   // Acceso a Compras y Ventas (solo si cambió)
   if (!error && userId && f.acceso_comercial.checked !== !!editing?.acceso_comercial) {
     ({ error } = await sb.rpc('admin_set_comercial', { p_user_id: userId, p_value: f.acceso_comercial.checked }));
+  }
+  // Acceso a Oficina (solo si cambió)
+  if (!error && userId && f.acceso_oficina.checked !== !!editing?.acceso_oficina) {
+    ({ error } = await sb.rpc('admin_set_oficina', { p_user_id: userId, p_value: f.acceso_oficina.checked }));
   }
   busy(f, false);
   if (error) return setMsg(f, friendlyError(error));

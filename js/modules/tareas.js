@@ -18,9 +18,9 @@ export function fechaHora(ts) {
          d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
-export async function render(el, ctx, { area }) {
+export async function render(el, ctx, { area, titulo: tituloOpt, back }) {
   const { sb, esc, date, must } = ctx;
-  const titulo = area === 'taller' ? 'Tareas Taller' : 'Tareas Oficina';
+  const titulo = tituloOpt || (area === 'taller' ? 'Tareas Taller' : 'Oficina · Tareas');
   const meId = ctx.me.id;
   // Felipe (admin) ve General + todos los perfiles; el resto ve solo lo suyo
   let tab = ctx.isAdmin ? 'general' : meId;   // 'general' | id de usuario | 'asignadas'
@@ -28,13 +28,15 @@ export async function render(el, ctx, { area }) {
   let rows = [];
 
   await ctx.loadUsersBasic();
+  // En Oficina solo se puede asignar a quien tiene acceso a Oficina
+  const usuarios = area === 'oficina' ? ctx.usersBasic.filter((u) => u.acceso_oficina) : ctx.usersBasic;
   const nombre = (id) => {
     const n = ctx.userName(id);
     return n.charAt(0).toUpperCase() + n.slice(1);
   };
 
   el.innerHTML = `
-    ${ctx.backLink}
+    ${back || ctx.backLink}
     <div class="page-head">
       <h1>${titulo}</h1>
       <button class="btn primary" data-new>+ Nueva tarea</button>
@@ -79,7 +81,7 @@ export async function render(el, ctx, { area }) {
     if (ctx.isAdmin) {
       q('[data-tabs]').innerHTML =
         tabBtn('general', '📋 General', { abiertas: abiertas.length }, 'general') +
-        ctx.usersBasic.map((u) => tabBtn(u.id, `${u.id === meId ? '👤 ' : ''}${esc(nombre(u.id))}`, cuenta[u.id], u.id === meId ? 'mine' : '')).join('');
+        usuarios.map((u) => tabBtn(u.id, `${u.id === meId ? '👤 ' : ''}${esc(nombre(u.id))}`, cuenta[u.id], u.id === meId ? 'mine' : '')).join('');
     } else {
       const otros = abiertas.filter((t) => t.asignado_a !== meId).length;
       q('[data-tabs]').innerHTML =
@@ -211,7 +213,7 @@ export async function render(el, ctx, { area }) {
         ${multi ? `
           <div class="field-label">Asignar a <small class="muted">(podés marcar varias personas)</small></div>
           <div class="assign-options">
-            ${ctx.usersBasic.map((u) => `
+            ${usuarios.map((u) => `
               <label class="assign-option">
                 <input type="checkbox" name="asignar" value="${u.id}" ${u.id === preselect ? 'checked' : ''} />
                 <span>${esc(nombre(u.id))}${u.id === meId ? ' (yo)' : ''}</span>
@@ -221,7 +223,7 @@ export async function render(el, ctx, { area }) {
           ${multi ? '' : `
           <label>Asignar a
             <select name="asignado_a">
-              ${ctx.usersBasic.map((u) => `<option value="${u.id}" ${u.id === preselect ? 'selected' : ''}>
+              ${usuarios.map((u) => `<option value="${u.id}" ${u.id === preselect ? 'selected' : ''}>
                 ${esc(nombre(u.id))}${u.id === meId ? ' (yo)' : ''}</option>`).join('')}
             </select>
           </label>`}

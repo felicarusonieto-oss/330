@@ -17,12 +17,14 @@ Administrador inicial: **usuario `felipe` / clave `1234`** (el usuario no distin
 ## Módulos (cuadrados del inicio)
 | Módulo | Quién lo ve | Qué hace |
 |---|---|---|
-| **Ventas** | Admin | Precio final + compras de la venta (valor de compra total) → **utilidad automática**. Permite sumar compras “sin asignar”. |
-| **Compras** | Admin | Monto, proveedor y detalle. Una compra nueva se asocia sola a la última venta (se puede cambiar). Totales por proveedor. |
+| **Ventas** | Felipe y Andrea | Precio final + compras de la venta (valor de compra total) → **utilidad automática**. Permite sumar compras “sin asignar”. |
+| **Compras** | Felipe y Andrea | Monto, proveedor y detalle. Una compra nueva se asocia sola a la última venta (se puede cambiar). Totales por proveedor. |
 | **Monotributo** | Admin | Mes a mes: cuota (pagada/no, comprobante) y facturas emitidas/recibidas con su PDF o foto. Facturado últimos 12 meses. |
 | **Gastos hormiga** | Admin | Gastos chicos por categoría, total y promedio diario del mes. |
-| **Tareas Taller / Oficina** | Todos | Se crean, se asignan a cualquier usuario y se marcan como hechas. Cada uno ve las suyas; el admin ve todas. |
-| **Usuarios** | Admin | Alta, roles, activar/desactivar, claves. |
+| **Tareas Taller** | Todos | Se crean, se asignan a cualquier usuario y se marcan como hechas. Cada uno ve las suyas; el admin ve todas. |
+| **Oficina** | Felipe y Andrea | Tareas de oficina + Stock de perfiles (con color de referencia, búsqueda y filtros). |
+| **Recordatorios** | Todos | Notas para todos, con autor y fecha. |
+| **Usuarios** | Admin | Alta, roles, permisos (Compras y Ventas, Oficina), activar/desactivar, claves. |
 
 La base de datos de los módulos está en `supabase/02_modulos.sql` (ejecutar después de `schema.sql`).
 
