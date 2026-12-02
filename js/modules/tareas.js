@@ -109,6 +109,7 @@ export async function render(el, ctx, { area, titulo: tituloOpt, back }) {
     const hoy = ctx.today();
     q('[data-list]').innerHTML = rows.length ? rows.map((t) => card(t, hoy, ahora)).join('')
       : '<div class="card empty">No hay tareas para mostrar.</div>';
+    ctx.hidratarAdjuntos(q('[data-list]'));
   }
 
   const isMineUnseen = (t) => (t.asignado_a === meId && !t.visto_at ? 1 : 0);
@@ -141,6 +142,7 @@ export async function render(el, ctx, { area, titulo: tituloOpt, back }) {
         <div>
           <div class="task-title">${esc(t.titulo)}</div>
           ${t.descripcion ? `<div class="task-desc">${esc(t.descripcion)}</div>` : ''}
+          ${t.foto_path || t.audio_path ? `<div class="adj-row">${ctx.adjuntosHtml(t.foto_path, t.audio_path)}</div>` : ''}
           <div class="task-meta">
             <span class="tag ${t.asignado_a === meId ? 'admin' : ''}">👤 ${esc(t.asignado_a ? nombre(t.asignado_a) : 'Sin asignar')}</span>
             ${ctx.isAdmin
@@ -201,6 +203,7 @@ export async function render(el, ctx, { area, titulo: tituloOpt, back }) {
   };
 
   async function edit(t) {
+    let grab = null;   // grabador de audio del formulario
     // Tarea nueva: se puede asignar a varias personas (se crea una por persona,
     // así cada una marca su propio "La vi"). En la pestaña de un perfil, viene marcado ese perfil.
     const preselect = t ? t.asignado_a : (tab !== 'general' && tab !== 'asignadas' ? tab : null);
@@ -210,6 +213,16 @@ export async function render(el, ctx, { area, titulo: tituloOpt, back }) {
       html: `
         <label>Tarea <input name="titulo" value="${esc(t?.titulo ?? '')}" placeholder="Ej: Cortar perfiles para ventana de Pérez" /></label>
         <label>Detalle <textarea name="descripcion">${esc(t?.descripcion ?? '')}</textarea></label>
+        <div class="grid2 adj-form">
+          <label>📷 Foto <small class="muted">(opcional — ideal para quien no lee)</small>
+            <input type="file" name="foto" accept="image/*" capture="environment" />
+          </label>
+          <div>
+            <div class="field-label">🎤 Audio <small class="muted">(opcional)</small></div>
+            ${ctx.grabadorHtml('Tocá el micrófono para grabar')}
+          </div>
+        </div>
+        ${t && (t.foto_path || t.audio_path) ? '<p class="hint" style="margin-top:-6px">Esta tarea ya tiene foto/audio. Si cargás uno nuevo, se reemplaza.</p>' : ''}
         ${multi ? `
           <div class="field-label">Asignar a <small class="muted">(podés marcar varias personas)</small></div>
           <div class="assign-options">
@@ -235,6 +248,7 @@ export async function render(el, ctx, { area, titulo: tituloOpt, back }) {
           </label>
         </div>
         <p class="hint">Cada persona asignada va a tener que marcarla con “La vi”.</p>`,
+      init(f) { grab = ctx.bindGrabador(f.querySelector('[data-rec]'), { label: 'Tocá el micrófono para grabar' }); },
       async submit(f) {
         const data = {
           titulo: f.titulo.value.trim(),
@@ -242,7 +256,13 @@ export async function render(el, ctx, { area, titulo: tituloOpt, back }) {
           fecha_limite: f.fecha_limite.value || null,
           estado: f.estado.value,
         };
-        if (!data.titulo) throw new Error('Escribí la tarea.');
+        const foto = f.foto.files[0];
+        const audio = grab?.getBlob();
+        // Si no escribió el título pero mandó foto o audio, se pone uno solo
+        if (!data.titulo && (foto || audio)) data.titulo = foto ? '📷 Tarea con foto' : '🎤 Tarea con audio';
+        if (!data.titulo) throw new Error('Escribí la tarea (o agregá una foto o un audio).');
+        if (foto) data.foto_path = await ctx.subirAdjunto(foto, 'foto');
+        if (audio) data.audio_path = await ctx.subirAdjunto(audio, 'audio');
         if (t) {
           must(await sb.from('tareas').update({ ...data, asignado_a: f.asignado_a.value }).eq('id', t.id));
           ctx.toast('Tarea actualizada');

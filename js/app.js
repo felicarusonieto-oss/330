@@ -101,6 +101,8 @@ function setResetBadge(n) {
 }
 
 function showPage(name) {
+  // Modo simple (ej. Sergio): en vez del inicio con cuadrados, su pantalla de íconos grandes
+  if (name === 'home' && me?.modo_simple) return openModule('simple');
   toggleSettings(false);
   if (name === 'users' && me?.role !== 'admin') name = 'home'; // solo administradores
   $$('.page').forEach((p) => p.classList.toggle('hidden', p.id !== `page-${name}`));
@@ -122,6 +124,7 @@ const MODULES = {
   oficina:          { file: 'oficina',     oficina: true },
   'tareas-oficina': { file: 'oficina',     oficina: true, opts: { abrir: 'tareas' } },
   recordatorios:    { file: 'recordatorios' },
+  simple:           { file: 'simple' },
 };
 
 async function openModule(name) {
@@ -162,9 +165,9 @@ function hace(ms) {
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 async function refreshUnseen() {
-  if (!me) return;
+  if (!me || me.modo_simple) return;   // el modo simple lo muestra en su propia pantalla
   const { data } = await sb.from('tareas')
-    .select('id, area, titulo, descripcion, creado_por, asignada_at')
+    .select('id, area, titulo, descripcion, creado_por, asignada_at, foto_path, audio_path')
     .eq('asignado_a', me.id).is('visto_at', null).neq('estado', 'hecha')
     .order('asignada_at');
   const dlg = $('#dlg-unseen');
@@ -176,11 +179,13 @@ async function refreshUnseen() {
       <div>
         <b>${escapeHtml(t.titulo)}</b> <span class="tag">${AREA[t.area]}</span>
         ${t.descripcion ? `<div class="task-desc">${escapeHtml(t.descripcion)}</div>` : ''}
+        ${t.foto_path || t.audio_path ? `<div class="adj-row">${adjuntosHtml(t.foto_path, t.audio_path)}</div>` : ''}
         <small class="muted">${me.role === 'admin' ? `Publicada hace ${hace(Date.now() - new Date(t.asignada_at))} por` : 'Cargada por'} ${escapeHtml(cap(ctx.userName(t.creado_por)))}</small>
       </div>
       <button class="btn primary" data-ack="${t.id}">✓ La vi</button>
     </li>`).join('');
   if (!dlg.open) dlg.showModal();
+  hidratarAdjuntos(dlg);
 }
 
 async function refreshLateAlert() {
@@ -396,8 +401,111 @@ const ctx = {
   confirm: (msg) => window.confirm(msg),
   openForm,
   refreshUnseen: () => refreshUnseen(),
+  subirAdjunto: (b, t) => subirAdjunto(b, t),
+  adjuntosHtml: (f, a, c) => adjuntosHtml(f, a, c),
+  hidratarAdjuntos: (root) => hidratarAdjuntos(root),
+  grabadorHtml: (l) => grabadorHtml(l),
+  bindGrabador: (box, o) => bindGrabador(box, o),
   marcarRecordatoriosVistos: () => { localStorage.setItem(recVistoKey(), new Date().toISOString()); refreshReminders(); },
 };
+
+// ---------------------------------------------------------------- fotos y audios
+// Se guardan en el bucket privado "adjuntos" de Supabase.
+const urlCache = new Map();
+
+// Achica la foto (máx. 1600 px, JPEG) para que suba rápido desde el celular
+async function comprimirFoto(file) {
+  if (!file.type.startsWith('image/')) return file;
+  try {
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((res) => c.toBlob((b) => res(b || file), 'image/jpeg', 0.82));
+  } catch { return file; }
+}
+
+async function subirAdjunto(blob, tipo) {
+  if (tipo === 'foto') blob = await comprimirFoto(blob);
+  if (blob.size > 15 * 1024 * 1024) throw new Error('El archivo es muy grande (máx. 15 MB).');
+  const t = blob.type || '';
+  const ext = tipo === 'foto' ? 'jpg' : t.includes('mp4') || t.includes('m4a') ? 'm4a' : t.includes('ogg') ? 'ogg' : 'webm';
+  const path = `${tipo}s/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+  const { error } = await sb.storage.from('adjuntos').upload(path, blob, { contentType: t || undefined });
+  if (error) throw error;
+  return path;
+}
+
+async function adjuntoUrl(path) {
+  const c = urlCache.get(path);
+  if (c && c.exp > Date.now()) return c.url;
+  const { data, error } = await sb.storage.from('adjuntos').createSignedUrl(path, 3600);
+  if (error) throw error;
+  urlCache.set(path, { url: data.signedUrl, exp: Date.now() + 50 * 60 * 1000 });
+  return data.signedUrl;
+}
+
+// HTML para mostrar foto y/o audio; después llamar a hidratarAdjuntos(contenedor)
+function adjuntosHtml(foto, audio, clase = '') {
+  return (foto ? `<img class="adj-foto ${clase}" data-adj="${escapeHtml(foto)}" alt="Foto" loading="lazy" />` : '') +
+         (audio ? `<audio class="adj-audio ${clase}" controls preload="none" data-adj="${escapeHtml(audio)}"></audio>` : '');
+}
+async function hidratarAdjuntos(root) {
+  await Promise.all([...root.querySelectorAll('[data-adj]:not([data-ok])')].map(async (el) => {
+    el.dataset.ok = '1';
+    try { el.src = await adjuntoUrl(el.dataset.adj); } catch { el.replaceWith(Object.assign(document.createElement('small'), { textContent: '(no se pudo cargar)' })); }
+  }));
+}
+
+// Grabador de audio: botón 🎤 (tocar para grabar, tocar otra vez para parar)
+function grabadorHtml(label = 'Grabar audio') {
+  return `<div class="rec" data-rec>
+    <button type="button" class="rec-btn" data-rec-toggle title="Grabar audio">🎤</button>
+    <span class="rec-status" data-rec-status>${escapeHtml(label)}</span>
+    <audio class="rec-preview hidden" controls data-rec-preview></audio>
+    <button type="button" class="x hidden" data-rec-clear title="Borrar audio">✕</button>
+  </div>`;
+}
+function bindGrabador(box, { onChange, label = 'Grabar audio', maxSeg = 180 } = {}) {
+  const btn = box.querySelector('[data-rec-toggle]');
+  const st = box.querySelector('[data-rec-status]');
+  const prev = box.querySelector('[data-rec-preview]');
+  const clr = box.querySelector('[data-rec-clear]');
+  let rec = null, chunks = [], blob = null, timer = null, t0 = 0, stream = null;
+  const reset = () => { blob = null; prev.classList.add('hidden'); prev.removeAttribute('src'); clr.classList.add('hidden'); st.textContent = label; onChange?.(null); };
+  const parar = () => { if (rec && rec.state !== 'inactive') rec.stop(); };
+  btn.onclick = async () => {
+    if (rec && rec.state === 'recording') return parar();
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Este navegador no permite grabar audio.');
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { return toast('No se pudo usar el micrófono. Revisá el permiso del navegador.'); }
+    chunks = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = () => {
+      clearInterval(timer);
+      stream.getTracks().forEach((tr) => tr.stop());
+      box.classList.remove('recording');
+      blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      prev.src = URL.createObjectURL(blob);
+      prev.classList.remove('hidden');
+      clr.classList.remove('hidden');
+      st.textContent = '✓ Audio listo';
+      onChange?.(blob);
+    };
+    rec.start();
+    box.classList.add('recording');
+    t0 = Date.now();
+    const tick = () => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      st.textContent = `● Grabando ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      if (s >= maxSeg) parar();
+    };
+    tick(); timer = setInterval(tick, 500);
+  };
+  clr.onclick = reset;
+  return { getBlob: () => blob, reset, parar };
+}
 
 // Solo para pruebas en la PC (no se expone en la página publicada)
 if (location.hostname === 'localhost') window.__ctx = ctx;
@@ -551,6 +659,7 @@ function renderUsers() {
       <td>${u.active ? '<span class="tag ok">Activo</span>' : '<span class="tag off">Inactivo</span>'}</td>
       <td>${u.acceso_comercial ? '<span class="tag ok">✓ Sí</span>' : '<span class="muted">No</span>'}</td>
       <td>${u.acceso_oficina ? '<span class="tag ok">✓ Sí</span>' : '<span class="muted">No</span>'}</td>
+      <td>${u.modo_simple ? '<span class="tag prog">🎤 Sí</span>' : '<span class="muted">No</span>'}</td>
       <td>${u.must_change_password ? '<span class="tag pending">Debe cambiarla</span>' : '—'}</td>
       <td class="actions">
         <button class="btn small" data-edit="${u.id}">Editar</button>
@@ -633,6 +742,7 @@ function openUserDialog(user) {
     f.active.checked = user.active;
     f.acceso_comercial.checked = !!user.acceso_comercial;
     f.acceso_oficina.checked = !!user.acceso_oficina;
+    f.modo_simple.checked = !!user.modo_simple;
   }
   dlg.showModal();
 }
@@ -667,6 +777,10 @@ $('#user-form').addEventListener('submit', async (e) => {
   // Acceso a Oficina (solo si cambió)
   if (!error && userId && f.acceso_oficina.checked !== !!editing?.acceso_oficina) {
     ({ error } = await sb.rpc('admin_set_oficina', { p_user_id: userId, p_value: f.acceso_oficina.checked }));
+  }
+  // Modo simple (solo si cambió)
+  if (!error && userId && f.modo_simple.checked !== !!editing?.modo_simple) {
+    ({ error } = await sb.rpc('admin_set_modo_simple', { p_user_id: userId, p_value: f.modo_simple.checked }));
   }
   busy(f, false);
   if (error) return setMsg(f, friendlyError(error));
@@ -734,6 +848,9 @@ checkForUpdate();
 
 // ---------------------------------------------------------------- eventos generales
 document.addEventListener('click', (e) => {
+  // Tocar una foto la abre grande
+  const foto = e.target.closest('img.adj-foto');
+  if (foto?.src) { window.open(foto.src, '_blank'); return; }
   if (e.target.closest('#btn-update, #update-bubble')) return forceUpdate();
   if (e.target.closest('#btn-settings')) return toggleSettings();
   if (!e.target.closest('#settings-menu')) toggleSettings(false);

@@ -23,7 +23,8 @@ Administrador inicial: **usuario `felipe` / clave `1234`** (el usuario no distin
 | **Gastos hormiga** | Admin | Gastos chicos por categoría, total y promedio diario del mes. |
 | **Tareas Taller** | Todos | Se crean, se asignan a cualquier usuario y se marcan como hechas. Cada uno ve las suyas; el admin ve todas. |
 | **Oficina** | Felipe y Andrea | Tareas de oficina + Stock de perfiles (con color de referencia, búsqueda y filtros). |
-| **Recordatorios** | Todos | Notas para todos, con autor y fecha. |
+| **Recordatorios** | Todos | Notas para todos (texto, audio o foto), con autor, fecha y ✓ verde "Lo vi". |
+| **Modo simple** | Quien no lee (Sergio) | Pantalla de íconos grandes: 🎤 mandar audio, tareas con foto/audio (👁 la vi · ✓ hecha), recordatorios con ✓. |
 | **Usuarios** | Admin | Alta, roles, permisos (Compras y Ventas, Oficina), activar/desactivar, claves. |
 
 La base de datos de los módulos está en `supabase/02_modulos.sql` (ejecutar después de `schema.sql`).
