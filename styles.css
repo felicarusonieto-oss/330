@@ -538,3 +538,6 @@ textarea {
 .install-text { flex: 1; font-size: 14px; line-height: 1.35; }
 .install-banner .x { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
 .ios-share { display: inline-block; border: 1.5px solid var(--primary); color: var(--primary); border-radius: 4px; padding: 0 4px; font-size: 12px; }
+/* En iPhone el cartel de instalar va arriba, para no tapar la barra de Safari */
+.install-banner.ios { bottom: auto; top: max(12px, calc(env(safe-area-inset-top) + 8px)); align-items: flex-start; }
+.install-banner.ios .install-text small { display: block; margin-top: 2px; }

@@ -887,7 +887,23 @@ function mostrarInstalar(forzar = false) {
     b.querySelector('[data-install-text]').innerHTML = '<b>Instalá la app 330</b><br><small>Queda en tu pantalla de inicio, como cualquier app.</small>';
     go.classList.remove('hidden');
   } else if (esIOS) {
-    b.querySelector('[data-install-text]').innerHTML = '<b>Instalá la app 330 en tu iPhone</b><br><small>Tocá <b>Compartir</b> <span class="ios-share">⬆︎</span> abajo y después <b>“Agregar a inicio”</b>.</small>';
+    // En iPhone no hay botón automático: se explica según el navegador.
+    // (El cartel va arriba para no tapar la barra de Safari; los dibujos son solo de guía.)
+    const ua = navigator.userAgent;
+    const enOtraApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|GSA\//i.test(ua);
+    const enChrome = /CriOS/i.test(ua);
+    let txt;
+    if (enOtraApp) {
+      txt = '<b>Para instalar la app, abrí este link en Safari.</b><br><small>Tocá <b>⋯</b> o el ícono de brújula y elegí <b>“Abrir en Safari”</b>.</small>';
+    } else if (enChrome) {
+      txt = '<b>Instalá la app 330</b><br><small>Tocá el botón <b>Compartir</b> de Chrome (arriba a la derecha, en la barra de la dirección) → <b>“Agregar a pantalla de inicio”</b>.</small>';
+    } else {
+      txt = '<b>Instalá la app 330</b><br><small>1) Tocá <b>⋯</b> (abajo a la derecha de Safari) o el botón <b>Compartir</b> de Safari.<br>' +
+            '2) Elegí <b>“Agregar a inicio”</b> (si no aparece, tocá <b>“Ver más”</b>).<br>' +
+            '<i>Los dibujos de este cartel son solo de guía: hay que tocar los botones de Safari.</i></small>';
+    }
+    b.querySelector('[data-install-text]').innerHTML = txt;
+    b.classList.add('ios');
     go.classList.add('hidden');
   } else if (forzar) {
     b.querySelector('[data-install-text]').innerHTML = '<b>Instalar la app</b><br><small>Abrí esta página en <b>Chrome</b> (Android) o <b>Safari</b> (iPhone) desde el celular y elegí “Instalar app” / “Agregar a inicio”.</small>';
