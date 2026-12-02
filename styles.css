@@ -515,3 +515,26 @@ textarea {
   .simple-mic { width: 130px; height: 130px; font-size: 60px; }
   .simple-ok, .simple-no { width: 84px; height: 84px; font-size: 42px; }
 }
+
+/* ===== App instalada en el celular (PWA) ===== */
+/* Respeta el notch y la barra de inicio del iPhone */
+.rail { padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: env(safe-area-inset-bottom); }
+.content { padding-top: max(28px, calc(env(safe-area-inset-top) + 12px)); padding-bottom: max(28px, calc(env(safe-area-inset-bottom) + 16px)); padding-right: max(32px, env(safe-area-inset-right)); }
+.auth-screen { padding-top: max(24px, env(safe-area-inset-top)); padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+.toast { bottom: max(24px, calc(env(safe-area-inset-bottom) + 12px)); }
+.settings-menu { top: max(12px, env(safe-area-inset-top)); }
+@media (max-width: 720px) { .content { padding-right: max(16px, env(safe-area-inset-right)); } }
+/* Evita el zoom automático de iPhone al tocar campos (necesita 16px) */
+@media (max-width: 720px) { input, select, textarea { font-size: 16px; } }
+
+.install-banner {
+  position: fixed; left: 12px; right: 12px; z-index: 80;
+  bottom: max(12px, calc(env(safe-area-inset-bottom) + 8px));
+  max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 12px;
+  background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  border: 1px solid var(--line);
+}
+.install-banner img { border-radius: 10px; flex-shrink: 0; }
+.install-text { flex: 1; font-size: 14px; line-height: 1.35; }
+.install-banner .x { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+.ios-share { display: inline-block; border: 1.5px solid var(--primary); color: var(--primary); border-radius: 4px; padding: 0 4px; font-size: 12px; }

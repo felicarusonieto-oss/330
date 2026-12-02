@@ -2,8 +2,18 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>330</title>
+  <!-- App instalable (iPhone y Android) -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#1c2733" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="330" />
+  <meta name="application-name" content="330" />
   <style>body { visibility: hidden; }</style>
   <script>
     // Carga los estilos y el código siempre en su última versión (evita la caché del navegador).
@@ -21,6 +31,10 @@
       document.head.appendChild(css);
       import('./js/app.js' + q);
     })();
+    // Registra el trabajador de la app (instalación y uso sin señal)
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
   </script>
 </head>
 <body>
@@ -112,6 +126,7 @@
             Usuarios <span id="reset-badge" class="badge hidden"></span>
           </a>
           <a href="#" data-page="my-password">Cambiar mi clave</a>
+          <a href="#" data-action="install">📲 Instalar la app</a>
           <a href="#" data-action="logout">Salir</a>
         </nav>
       </div>
@@ -293,6 +308,14 @@
   </dialog>
 
   <datalist id="dl-proveedores"></datalist>
+
+  <!-- Aviso para instalar la app en el celular -->
+  <div id="install-banner" class="install-banner hidden" role="dialog" aria-label="Instalar la app">
+    <img src="icons/icon-192.png" alt="" width="44" height="44" />
+    <div class="install-text" data-install-text></div>
+    <button class="btn primary small hidden" data-install-go>Instalar</button>
+    <button class="x" data-install-close title="Cerrar">✕</button>
+  </div>
 
   <div id="toast" class="toast hidden"></div>
 

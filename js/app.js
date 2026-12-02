@@ -871,3 +871,52 @@ document.addEventListener('click', (e) => {
 });
 
 route();
+
+// ---------------------------------------------------------------- instalar la app (PWA)
+// Android/Chrome: botón "Instalar". iPhone (Safari): instrucciones "Compartir → Agregar a inicio".
+const instalada = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let promptInstalar = null;
+
+function mostrarInstalar(forzar = false) {
+  if (instalada()) { if (forzar) toast('La app ya está instalada en este dispositivo ✓'); return; }
+  if (!forzar && localStorage.getItem('install_cerrado')) return;
+  const b = $('#install-banner');
+  const go = b.querySelector('[data-install-go]');
+  if (promptInstalar) {
+    b.querySelector('[data-install-text]').innerHTML = '<b>Instalá la app 330</b><br><small>Queda en tu pantalla de inicio, como cualquier app.</small>';
+    go.classList.remove('hidden');
+  } else if (esIOS) {
+    b.querySelector('[data-install-text]').innerHTML = '<b>Instalá la app 330 en tu iPhone</b><br><small>Tocá <b>Compartir</b> <span class="ios-share">⬆︎</span> abajo y después <b>“Agregar a inicio”</b>.</small>';
+    go.classList.add('hidden');
+  } else if (forzar) {
+    b.querySelector('[data-install-text]').innerHTML = '<b>Instalar la app</b><br><small>Abrí esta página en <b>Chrome</b> (Android) o <b>Safari</b> (iPhone) desde el celular y elegí “Instalar app” / “Agregar a inicio”.</small>';
+    go.classList.add('hidden');
+  } else return;
+  b.classList.remove('hidden');
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  promptInstalar = e;
+  mostrarInstalar();
+});
+window.addEventListener('appinstalled', () => { $('#install-banner').classList.add('hidden'); toast('¡App instalada! ✓'); });
+
+$('#install-banner').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-install-close]')) {
+    localStorage.setItem('install_cerrado', '1');
+    return $('#install-banner').classList.add('hidden');
+  }
+  if (e.target.closest('[data-install-go]') && promptInstalar) {
+    promptInstalar.prompt();
+    await promptInstalar.userChoice;
+    promptInstalar = null;
+    $('#install-banner').classList.add('hidden');
+  }
+});
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-action="install"]')) { e.preventDefault(); toggleSettings(false); mostrarInstalar(true); }
+});
+// En iPhone el aviso aparece solo (no hay botón automático)
+if (esIOS) setTimeout(() => mostrarInstalar(), 2500);
