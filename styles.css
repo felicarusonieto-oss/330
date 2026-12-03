@@ -559,3 +559,7 @@ textarea {
 .icon-btn { border: 0; background: #f2f5f9; border-radius: 8px; padding: 4px 7px; cursor: pointer; font-size: 14px; }
 .icon-btn:hover { background: #e3eefa; }
 @media (hover: none) { .cat-folder-tools { opacity: 1; } }
+
+/* Stock: código del catálogo que corresponde */
+.cat-chip { display: inline-block; white-space: nowrap; font-size: 12px; font-weight: 600; background: #eef5fc; color: var(--primary); border: 1px solid #c5dbf2; border-radius: 10px; padding: 1px 8px; cursor: help; }
+.cat-stock small { font-weight: 500; color: var(--muted); }

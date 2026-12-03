@@ -5,8 +5,17 @@ export const USOS = {
   'puerta': '#c0392b', 'ventana': '#009ee3', 'paño fijo': '#5d6d7e', 'premarco': '#2e4053',
   'contravidrio': '#16a085', 'travesaño': '#a04000', 'parante': '#6c3483', 'mosquitero': '#117a65',
   'tapajuntas': '#b9770e', 'umbral': '#784212', 'zócalo': '#4d5656', 'guía / riel': '#1a5276', 'acople': '#943126',
-  'accesorio': '#7b7d7d', 'otro': '#95a5a6',
+  'accesorio': '#7b7d7d',
+  // Perfiles estructurales
+  'estructural': '#34495e', 'ángulo': '#b03a2e', 'tubo': '#1f618d', 'planchuela': '#7e5109',
+  'perfil U': '#6c3483', 'perfil T': '#117864', 'doble T': '#873600',
+  'otro': '#95a5a6',
 };
+
+// Clave para comparar con el stock: minúsculas y sin espacios ("25X25" = "25x25", "redondo 45" = "redondo45")
+export const claveStock = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, '');
+// Claves de un código del catálogo: su número y cómo se lo anota en el stock
+const clavesDe = (c) => [...new Set([claveStock(c.codigo), ...(c.alias || []).map(claveStock)].filter(Boolean))];
 
 // Pantalla principal: carpetas de catálogos (cada una con su nombre), crear / renombrar / borrar.
 export async function render(el, ctx, { back } = {}) {
@@ -19,15 +28,15 @@ export async function render(el, ctx, { back } = {}) {
     el.onclick = el.onchange = el.oninput = null;
     const [cs, cods, st] = await Promise.all([
       sb.from('catalogos').select('*').order('nombre'),
-      sb.from('catalogo').select('catalogo_id, codigo').limit(5000),
+      sb.from('catalogo').select('catalogo_id, codigo, alias').limit(5000),
       sb.from('stock').select('perfil').limit(5000),
     ]);
     carpetas = must(cs);
-    const enStock = new Set((st.data || []).map((r) => String(r.perfil).trim().toLowerCase()));
+    const enStock = new Set((st.data || []).map((r) => claveStock(r.perfil)));
     const cuenta = {}, conStock = {};
     (cods.data || []).forEach((c) => {
       cuenta[c.catalogo_id] = (cuenta[c.catalogo_id] || 0) + 1;
-      if (enStock.has(c.codigo.trim().toLowerCase())) conStock[c.catalogo_id] = (conStock[c.catalogo_id] || 0) + 1;
+      if (clavesDe(c).some((k) => enStock.has(k))) conStock[c.catalogo_id] = (conStock[c.catalogo_id] || 0) + 1;
     });
 
     el.innerHTML = `
@@ -128,7 +137,7 @@ async function renderCarpeta(el, ctx, { carpeta, volver }) {
     all = must(cat).sort(porCodigo);
     enStock = {};
     (st.data || []).forEach((r) => {
-      const k = String(r.perfil).trim().toLowerCase();
+      const k = claveStock(r.perfil);
       enStock[k] = (enStock[k] || 0) + Number(r.cantidad || 0);
     });
     fillFilters();
@@ -150,16 +159,19 @@ async function renderCarpeta(el, ctx, { carpeta, volver }) {
     const rows = all.filter((r) =>
       (!f.linea || r.linea === f.linea) &&
       [...f.usos].every((u) => (r.usos || []).includes(u)) &&
-      (!t || [r.codigo, r.descripcion, r.linea, r.proveedor, r.notas, (r.usos || []).join(' ')].join(' ').toLowerCase().includes(t)));
+      (!t || [r.codigo, r.descripcion, r.linea, r.proveedor, r.notas, (r.usos || []).join(' '), (r.alias || []).join(' ')].join(' ').toLowerCase().includes(t)));
     q('[data-count]').textContent = all.length
       ? `${rows.length} de ${all.length} códigos` : '';
     q('[data-list]').innerHTML = rows.length ? rows.map((r) => {
-      const stock = enStock[r.codigo.trim().toLowerCase()];
+      // Piezas en stock: por número de código o por cómo se lo anota en el stock (25x25, t50x25…)
+      const claves = clavesDe(r).filter((k) => enStock[k]);
+      const stock = claves.reduce((a, k) => a + enStock[k], 0);
+      const como = claves.filter((k) => k !== claveStock(r.codigo));
       return `
       <div class="cat-card" data-edit="${r.id}" title="Tocá para editar">
         <div class="cat-head">
           <span class="cat-code">${esc(r.codigo)}</span>
-          ${stock ? `<span class="cat-stock" title="Piezas en Stock">📦 ${num(stock)} en stock</span>` : ''}
+          ${stock ? `<span class="cat-stock" title="Piezas en Stock${como.length ? ' (anotado como ' + como.join(', ') + ')' : ''}">📦 ${num(stock)} en stock${como.length ? `<br><small>como ${esc(como.join(', '))}</small>` : ''}</span>` : ''}
         </div>
         <div class="cat-usos">${(r.usos || []).length ? r.usos.map(usoTag).join('') : '<small class="muted">Sin uso cargado</small>'}</div>
         ${r.linea || r.proveedor ? `<div class="cat-line">${esc([r.linea, r.proveedor].filter(Boolean).join(' · '))}</div>` : ''}
@@ -214,6 +226,7 @@ async function renderCarpeta(el, ctx, { carpeta, volver }) {
         <label>Descripción <textarea name="descripcion" placeholder="Ej: marco perimetral para ventana corrediza de 2 hojas">${esc(r?.descripcion ?? '')}</textarea></label>
         <div class="grid2">
           <label>Peso (kg/m) <small class="muted">(opcional)</small> <input name="peso" inputmode="decimal" value="${r?.peso_kg_m ?? ''}" /></label>
+          <label>Cómo figura en el stock <small class="muted">(separado por comas)</small> <input name="alias" value="${esc((r?.alias || []).join(', '))}" placeholder="Ej: 25x25, t50x25, u15x40" /></label>
           <label>Notas <input name="notas" value="${esc(r?.notas ?? '')}" /></label>
         </div>
         ${r ? '<p class="hint"><button type="button" class="btn small danger" data-cat-del>Borrar este código</button></p>' : ''}`,
@@ -234,6 +247,7 @@ async function renderCarpeta(el, ctx, { carpeta, volver }) {
           descripcion: form.descripcion.value.trim(),
           peso_kg_m: form.peso.value.trim() ? ctx.num(form.peso.value) : null,
           notas: form.notas.value.trim(),
+          alias: form.alias.value.split(',').map((x) => x.trim()).filter(Boolean),
         };
         if (!data.codigo) throw new Error('Poné el código de perfil.');
         const resp = r ? await sb.from('catalogo').update(data).eq('id', r.id)

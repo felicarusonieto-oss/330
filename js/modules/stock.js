@@ -5,6 +5,8 @@ const PALETA = ['#974706', '#FFC000', '#FFFF66', '#CC9900', '#EE1270', '#7030A0'
 export async function render(el, ctx, { back } = {}) {
   const { sb, esc, must } = ctx;
   let all = [];
+  let enCatalogo = {};   // clave del stock -> códigos del catálogo que le corresponden
+  const clave = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, '');
   const f = { texto: '', proveedor: '', acabado: '', color: '' };   // filtros
 
   const porPerfil = (a, b) => a.perfil.localeCompare(b.perfil, 'es', { numeric: true, sensitivity: 'base' })
@@ -30,7 +32,7 @@ export async function render(el, ctx, { back } = {}) {
     <div class="card">
       <table class="table stock-table">
         <thead><tr>
-          <th></th><th>Perfil</th><th class="num">Medida</th><th class="num">Cant.</th><th>Acabado</th>
+          <th></th><th>Perfil</th><th>Catálogo</th><th class="num">Medida</th><th class="num">Cant.</th><th>Acabado</th>
           <th>Proveedor</th><th>Obra</th><th>Detalle / dato</th><th>F. planilla</th><th>F. control</th><th></th>
         </tr></thead>
         <tbody data-rows></tbody>
@@ -40,7 +42,19 @@ export async function render(el, ctx, { back } = {}) {
   const q = (s) => el.querySelector(s);
 
   async function load() {
-    all = must(await sb.from('stock').select('*').limit(5000));
+    const [st, cat, cats] = await Promise.all([
+      sb.from('stock').select('*').limit(5000),
+      sb.from('catalogo').select('codigo, alias, descripcion, catalogo_id').limit(5000),
+      sb.from('catalogos').select('id, nombre'),
+    ]);
+    all = must(st);
+    // Cruce con el catálogo: por número de código o por cómo se lo anota en el stock (25x25, t50x25…)
+    const nombreCarpeta = Object.fromEntries((cats.data || []).map((c) => [c.id, c.nombre]));
+    enCatalogo = {};
+    (cat.data || []).forEach((c) => {
+      const item = { codigo: c.codigo, descripcion: c.descripcion, carpeta: nombreCarpeta[c.catalogo_id] || '' };
+      [...new Set([c.codigo, ...(c.alias || [])].map(clave))].forEach((k) => { (enCatalogo[k] ||= []).push(item); });
+    });
     all.sort(porPerfil);
     fillFilters();
     draw();
@@ -58,6 +72,14 @@ export async function render(el, ctx, { back } = {}) {
       <button class="chip color-chip ${f.color === '' ? 'on' : ''}" data-color="">Todos</button>
       ${colores.map((c) => `<button class="chip color-chip ${f.color === c ? 'on' : ''}" data-color="${esc(c)}">${swatch(c)} ${cuenta[c]}</button>`).join('')}
       ${cuenta[''] ? `<button class="chip color-chip ${f.color === '-' ? 'on' : ''}" data-color="-">${swatch('')} ${cuenta['']}</button>` : ''}`;
+  }
+
+  // Chip con el código del catálogo que corresponde (si hay varios espesores posibles, dice cuántos más)
+  function catalogoHtml(perfil) {
+    const m = enCatalogo[clave(perfil)];
+    if (!m) return '<span class="muted">—</span>';
+    const tip = m.map((x) => `${x.codigo} · ${x.descripcion}${x.carpeta ? ' (' + x.carpeta + ')' : ''}`).join('\n');
+    return `<span class="cat-chip" title="${esc(tip)}">📘 ${esc(m[0].codigo)}${m.length > 1 ? ` <b>+${m.length - 1}</b>` : ''}</span>`;
   }
 
   function draw() {
@@ -79,6 +101,7 @@ export async function render(el, ctx, { back } = {}) {
       <tr>
         <td>${swatch(r.color)}</td>
         <td><b>${esc(r.perfil)}</b></td>
+        <td>${catalogoHtml(r.perfil)}</td>
         <td class="num">${esc(r.medida)}</td>
         <td class="num">${num(r.cantidad)}</td>
         <td>${esc(r.acabado)}</td>
@@ -92,7 +115,7 @@ export async function render(el, ctx, { back } = {}) {
           <button class="btn small danger" data-del="${r.id}">Borrar</button>
         </td>
       </tr>`).join('')
-      : '<tr><td colspan="11" class="empty">No hay perfiles con esos filtros.</td></tr>';
+      : '<tr><td colspan="12" class="empty">No hay perfiles con esos filtros.</td></tr>';
   }
 
   let timer;
