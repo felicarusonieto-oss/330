@@ -8,7 +8,94 @@ export const USOS = {
   'accesorio': '#7b7d7d', 'otro': '#95a5a6',
 };
 
+// Pantalla principal: carpetas de catálogos (cada una con su nombre), crear / renombrar / borrar.
 export async function render(el, ctx, { back } = {}) {
+  const { sb, esc, must } = ctx;
+  let carpetas = [];
+  const folderIco = `<svg class="folder-ico" viewBox="0 0 24 24" width="48" height="48" aria-hidden="true">
+    <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.38a1.5 1.5 0 0 1 1.06.44L11.5 7h8A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>`;
+
+  async function mostrarCarpetas() {
+    el.onclick = el.onchange = el.oninput = null;
+    const [cs, cods, st] = await Promise.all([
+      sb.from('catalogos').select('*').order('nombre'),
+      sb.from('catalogo').select('catalogo_id, codigo').limit(5000),
+      sb.from('stock').select('perfil').limit(5000),
+    ]);
+    carpetas = must(cs);
+    const enStock = new Set((st.data || []).map((r) => String(r.perfil).trim().toLowerCase()));
+    const cuenta = {}, conStock = {};
+    (cods.data || []).forEach((c) => {
+      cuenta[c.catalogo_id] = (cuenta[c.catalogo_id] || 0) + 1;
+      if (enStock.has(c.codigo.trim().toLowerCase())) conStock[c.catalogo_id] = (conStock[c.catalogo_id] || 0) + 1;
+    });
+
+    el.innerHTML = `
+      ${back || ctx.backLink}
+      <div class="page-head">
+        <h1>📘 Catálogos</h1>
+        <button class="btn primary" data-nueva>+ Nuevo catálogo</button>
+      </div>
+      <div class="folders folders-big">
+        ${carpetas.length ? carpetas.map((c) => `
+          <div class="folder cat-folder" data-abrir="${c.id}" role="button" tabindex="0">
+            <div class="cat-folder-tools">
+              <button class="icon-btn" data-renombrar="${c.id}" title="Cambiar el nombre">✏️</button>
+              ${cuenta[c.id] ? '' : `<button class="icon-btn" data-borrar="${c.id}" title="Borrar carpeta vacía">🗑️</button>`}
+            </div>
+            ${folderIco}
+            <span class="folder-name">${esc(c.nombre)}</span>
+            <span class="folder-total">${cuenta[c.id] || 0} códigos</span>
+            <span class="folder-meta">${conStock[c.id] ? `📦 ${conStock[c.id]} con stock` : (c.descripcion ? esc(c.descripcion) : 'Tocá para entrar')}</span>
+          </div>`).join('')
+        : '<div class="card empty">Todavía no hay catálogos. Tocá <b>+ Nuevo catálogo</b>.</div>'}
+      </div>`;
+
+    el.onclick = async (e) => {
+      if (e.target.closest('[data-nueva]')) return nombrar(null);
+      const ren = e.target.closest('[data-renombrar]');
+      if (ren) return nombrar(carpetas.find((c) => c.id === Number(ren.dataset.renombrar)));
+      const bor = e.target.closest('[data-borrar]');
+      if (bor) {
+        const c = carpetas.find((x) => x.id === Number(bor.dataset.borrar));
+        if (!ctx.confirm(`¿Borrar la carpeta "${c.nombre}"? Está vacía.`)) return;
+        try { must(await sb.from('catalogos').delete().eq('id', c.id)); ctx.toast('Carpeta borrada'); mostrarCarpetas(); }
+        catch (err) { ctx.toast(err.message); }
+        return;
+      }
+      const ab = e.target.closest('[data-abrir]');
+      if (ab) abrir(carpetas.find((c) => c.id === Number(ab.dataset.abrir)));
+    };
+  }
+
+  async function nombrar(c) {
+    const r = await ctx.openForm({
+      title: c ? 'Cambiar nombre del catálogo' : 'Nuevo catálogo',
+      html: `
+        <label>Nombre <input name="nombre" value="${esc(c?.nombre ?? '')}" placeholder="Ej: Línea Módena, Línea Herrero, A30 New…" /></label>
+        <label>Descripción <small class="muted">(opcional)</small> <input name="descripcion" value="${esc(c?.descripcion ?? '')}" placeholder="Ej: Aluar, catálogo 2003" /></label>`,
+      async submit(f) {
+        const data = { nombre: f.nombre.value.trim(), descripcion: f.descripcion.value.trim() };
+        if (!data.nombre) throw new Error('Poné un nombre para el catálogo.');
+        const res = c ? await sb.from('catalogos').update(data).eq('id', c.id) : await sb.from('catalogos').insert(data);
+        if (res.error?.code === '23505') throw new Error(`Ya hay un catálogo llamado "${data.nombre}".`);
+        must(res);
+        ctx.toast(c ? 'Nombre actualizado' : 'Catálogo creado');
+      },
+    });
+    if (r) mostrarCarpetas();
+  }
+
+  async function abrir(carpeta) {
+    el.onclick = el.onchange = el.oninput = null;
+    await renderCarpeta(el, ctx, { carpeta, volver: mostrarCarpetas });
+  }
+
+  await mostrarCarpetas();
+}
+
+// Adentro de una carpeta: los códigos de ese catálogo.
+async function renderCarpeta(el, ctx, { carpeta, volver }) {
   const { sb, esc, must } = ctx;
   let all = [];
   let enStock = {};
@@ -19,14 +106,13 @@ export async function render(el, ctx, { back } = {}) {
   const num = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 });
 
   el.innerHTML = `
-    ${back || ctx.backLink}
+    <button type="button" class="back back-btn" data-to-carpetas>← Catálogos</button>
     <div class="page-head">
-      <h1>📘 Catálogo</h1>
+      <h1>📘 ${esc(carpeta.nombre)}</h1>
       <button class="btn primary" data-new>+ Agregar código</button>
     </div>
     <div class="toolbar">
-      <input type="search" class="cat-search" data-q placeholder="Buscar código, descripción, línea…" />
-      <label class="inline">Línea <select data-linea></select></label>
+      <input type="search" class="cat-search" data-q placeholder="Buscar código, descripción…" />
       <span class="hint" data-count style="margin:0"></span>
     </div>
     <div class="chips-row uso-filter" data-usos></div>
@@ -36,7 +122,7 @@ export async function render(el, ctx, { back } = {}) {
 
   async function load() {
     const [cat, st] = await Promise.all([
-      sb.from('catalogo').select('*').limit(5000),
+      sb.from('catalogo').select('*').eq('catalogo_id', carpeta.id).limit(5000),
       sb.from('stock').select('perfil, cantidad').limit(5000),
     ]);
     all = must(cat).sort(porCodigo);
@@ -50,9 +136,6 @@ export async function render(el, ctx, { back } = {}) {
   }
 
   function fillFilters() {
-    const lineas = [...new Set(all.map((r) => r.linea).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-    q('[data-linea]').innerHTML = '<option value="">Todas</option>' +
-      lineas.map((x) => `<option ${x === f.linea ? 'selected' : ''}>${esc(x)}</option>`).join('');
     const cuenta = {};
     all.forEach((r) => (r.usos || []).forEach((u) => { cuenta[u] = (cuenta[u] || 0) + 1; }));
     q('[data-usos]').innerHTML = '<small class="muted">Para qué sirve:</small>' +
@@ -94,10 +177,9 @@ export async function render(el, ctx, { back } = {}) {
     clearTimeout(timer);
     timer = setTimeout(() => { f.texto = e.target.value.trim(); draw(); }, 150);
   };
-  el.onchange = (e) => {
-    if (e.target.matches('[data-linea]')) { f.linea = e.target.value; draw(); }
-  };
+  el.onchange = null;
   el.onclick = (e) => {
+    if (e.target.closest('[data-to-carpetas]')) return volver();
     if (e.target.closest('[data-new]')) return edit(null);
     const u = e.target.closest('[data-uso]');
     if (u) { const k = u.dataset.uso; f.usos.has(k) ? f.usos.delete(k) : f.usos.add(k); fillFilters(); return draw(); }
@@ -155,8 +237,8 @@ export async function render(el, ctx, { back } = {}) {
         };
         if (!data.codigo) throw new Error('Poné el código de perfil.');
         const resp = r ? await sb.from('catalogo').update(data).eq('id', r.id)
-                       : await sb.from('catalogo').insert(data);
-        if (resp.error?.code === '23505') throw new Error(`El código ${data.codigo} ya está en el catálogo.`);
+                       : await sb.from('catalogo').insert({ ...data, catalogo_id: carpeta.id });
+        if (resp.error?.code === '23505') throw new Error(`El código ${data.codigo} ya está en "${carpeta.nombre}".`);
         must(resp);
         ctx.toast(r ? 'Código actualizado' : 'Código agregado');
       },

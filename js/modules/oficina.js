@@ -17,11 +17,12 @@ export async function render(el, ctx, opts = {}) {
 
   if (opts.abrir) return abrir(opts.abrir);
 
-  const [pend, mias, stock, cat] = await Promise.all([
+  const [pend, mias, stock, cat, cats] = await Promise.all([
     sb.from('tareas').select('id', { count: 'exact', head: true }).eq('area', 'oficina').neq('estado', 'hecha'),
     sb.from('tareas').select('id', { count: 'exact', head: true }).eq('area', 'oficina').neq('estado', 'hecha').eq('asignado_a', ctx.me.id),
     sb.from('stock').select('cantidad'),
     sb.from('catalogo').select('id', { count: 'exact', head: true }),
+    sb.from('catalogos').select('id', { count: 'exact', head: true }),
   ]);
   const piezas = (stock.data || []).reduce((a, r) => a + Number(r.cantidad || 0), 0);
   const folderIco = `<svg class="folder-ico" viewBox="0 0 24 24" width="52" height="52" aria-hidden="true">
@@ -46,8 +47,8 @@ export async function render(el, ctx, opts = {}) {
       <button class="folder" data-open="catalogo">
         ${folderIco}
         <span class="folder-name">📘 Catálogo</span>
-        <span class="folder-total">${cat.count || 0} códigos</span>
-        <span class="folder-meta">Código de perfil y para qué sirve</span>
+        <span class="folder-total">${cats.count || 0} ${cats.count === 1 ? 'catálogo' : 'catálogos'}</span>
+        <span class="folder-meta">${cat.count || 0} códigos de perfil</span>
       </button>
     </div>`;
 

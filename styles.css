@@ -551,3 +551,11 @@ textarea {
 .quien-felipe input:checked + span, .tag.quien-felipe { background: #1f5f9e; border-color: #1f5f9e; color: #fff; }
 .quien-payo input:checked + span,   .tag.quien-payo   { background: #7d3c98; border-color: #7d3c98; color: #fff; }
 .quien-option input:focus-visible + span { outline: 2px solid #b8d3f0; }
+
+/* Catálogos en carpetas */
+.cat-folder { position: relative; cursor: pointer; }
+.cat-folder-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: .55; transition: opacity .12s; }
+.cat-folder:hover .cat-folder-tools { opacity: 1; }
+.icon-btn { border: 0; background: #f2f5f9; border-radius: 8px; padding: 4px 7px; cursor: pointer; font-size: 14px; }
+.icon-btn:hover { background: #e3eefa; }
+@media (hover: none) { .cat-folder-tools { opacity: 1; } }
