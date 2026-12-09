@@ -77,6 +77,7 @@ function showApp() {
   showPage('home');
   if (isAdmin) refreshResetCount();
   refreshUnseen();
+  refreshReminders();   // número de recordatorios sin leer (cuadrado e ícono)
 }
 
 function toggleSettings(open) {
@@ -236,17 +237,51 @@ $('#new-alert').addEventListener('click', async (e) => {
   refreshAdminNotices();
 });
 
-// --- Recordatorios: el cuadrado muestra cuántos escribieron otros desde tu última visita
+// --- Recordatorios sin leer: los que escribieron otros y todavía no marcaste con ✓ "Lo vi"
+// (últimos 60 días). Se muestra en el cuadrado y como número sobre el ícono de la app.
 const recVistoKey = () => `rec_visto_${me?.id}`;
+let recSinLeer = 0;
 async function refreshReminders() {
   if (!me) return;
-  const desde = localStorage.getItem(recVistoKey()) || '1970-01-01T00:00:00Z';
-  const { count } = await sb.from('recordatorios').select('id', { count: 'exact', head: true })
-    .gt('created_at', desde).neq('creado_por', me.id);
+  const desde = new Date(Date.now() - 60 * 86400000).toISOString();
+  const [rs, vs] = await Promise.all([
+    sb.from('recordatorios').select('id').neq('creado_por', me.id).gte('created_at', desde).limit(1000),
+    sb.from('recordatorios_vistos').select('recordatorio_id').eq('user_id', me.id).limit(5000),
+  ]);
+  if (rs.error) return;
+  const vistos = new Set((vs.data || []).map((v) => v.recordatorio_id));
+  recSinLeer = (rs.data || []).filter((r) => !vistos.has(r.id)).length;
   const b = $('#badge-recordatorios');
-  b.textContent = count || 0;
-  b.title = 'Recordatorios nuevos';
-  b.classList.toggle('hidden', !count);
+  if (b) {
+    b.textContent = recSinLeer;
+    b.title = 'Recordatorios sin leer';
+    b.classList.toggle('hidden', !recSinLeer);
+  }
+  ponerNumeroEnIcono(recSinLeer);
+}
+
+// Número sobre el ícono de la app instalada (iPhone con permiso de notificaciones; computadoras)
+function ponerNumeroEnIcono(n) {
+  try {
+    if (!('setAppBadge' in navigator)) return;
+    if (n > 0) navigator.setAppBadge(n).catch(() => {});
+    else navigator.clearAppBadge().catch(() => {});
+  } catch { /* el navegador no lo permite */ }
+}
+const iconoNumeroDisponible = () => 'setAppBadge' in navigator;
+const necesitaPermisoIcono = () => esIOS && 'Notification' in window && Notification.permission !== 'granted';
+
+async function activarNumeroIcono() {
+  if (!iconoNumeroDisponible()) {
+    return toast(esIOS ? 'Instalá la app en el iPhone (Agregar a inicio) y abrila desde el ícono para activar el número.'
+                       : 'Este celular no permite poner el número sobre el ícono. Lo vas a ver dentro de la app.');
+  }
+  if ('Notification' in window && Notification.permission !== 'granted') {
+    const r = await Notification.requestPermission();
+    if (r !== 'granted') return toast('Sin el permiso, el iPhone no muestra el número en el ícono.');
+  }
+  await refreshReminders();
+  toast(recSinLeer ? `Listo: el ícono muestra ${recSinLeer}` : 'Listo: cuando haya recordatorios sin leer vas a ver el número en el ícono');
 }
 
 // No se puede cerrar con Escape: hay que marcar "La vi"
@@ -267,7 +302,8 @@ $('#dlg-unseen').addEventListener('click', async (e) => {
 setInterval(() => {
   if (!me || $('#app-screen').classList.contains('hidden')) return;
   refreshUnseen();
-  if (!$('#page-home').classList.contains('hidden')) { refreshLateAlert(); refreshAdminNotices(); refreshReminders(); }
+  refreshReminders();   // número de recordatorios sin leer (también sobre el ícono)
+  if (!$('#page-home').classList.contains('hidden')) { refreshLateAlert(); refreshAdminNotices(); }
 }, 60_000);
 
 // --- herramientas compartidas con los módulos
@@ -407,6 +443,9 @@ const ctx = {
   grabadorHtml: (l) => grabadorHtml(l),
   bindGrabador: (box, o) => bindGrabador(box, o),
   marcarRecordatoriosVistos: () => { localStorage.setItem(recVistoKey(), new Date().toISOString()); refreshReminders(); },
+  refreshReminders: () => refreshReminders(),
+  necesitaPermisoIcono: () => necesitaPermisoIcono() && iconoNumeroDisponible(),
+  activarNumeroIcono: () => activarNumeroIcono(),
 };
 
 // ---------------------------------------------------------------- fotos y audios
@@ -936,3 +975,9 @@ document.addEventListener('click', (e) => {
 });
 // En iPhone el aviso aparece solo (no hay botón automático)
 if (esIOS) setTimeout(() => mostrarInstalar(), 2500);
+
+// Al volver a la app desde segundo plano, se actualiza el número de recordatorios sin leer
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) refreshReminders(); });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-action="badge"]')) { e.preventDefault(); toggleSettings(false); activarNumeroIcono(); }
+});

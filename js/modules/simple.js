@@ -83,6 +83,7 @@ export async function render(el, ctx) {
       : '<div class="simple-vacio">📢 —</div>';
 
     ctx.hidratarAdjuntos(el);
+    ctx.refreshReminders?.();
   }
 
   // ---------------------------------------------------------- grabar audio

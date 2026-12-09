@@ -563,3 +563,6 @@ textarea {
 /* Stock: código del catálogo que corresponde */
 .cat-chip { display: inline-block; white-space: nowrap; font-size: 12px; font-weight: 600; background: #eef5fc; color: var(--primary); border: 1px solid #c5dbf2; border-radius: 10px; padding: 1px 8px; cursor: help; }
 .cat-stock small { font-weight: 500; color: var(--muted); }
+
+/* Aviso para activar el número en el ícono (iPhone) */
+.badge-tip { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fff5f5; border-color: #f5b7b1; }

@@ -15,6 +15,12 @@ export async function render(el, ctx) {
   el.innerHTML = `
     ${ctx.backLink}
     <div class="page-head"><h1>📝 Recordatorios</h1></div>
+    ${ctx.necesitaPermisoIcono?.() ? `
+      <div class="card badge-tip" data-badge-tip>
+        <span>🔴 <b>¿Querés ver en el ícono de la app cuántos recordatorios tenés sin leer?</b><br>
+        <small class="muted">El iPhone pide permiso de notificaciones para mostrar el número.</small></span>
+        <button class="btn primary small" data-badge-on>Activar</button>
+      </div>` : ''}
     <div class="card reminders">
       <form class="reminder-form" data-form autocomplete="off">
         <input name="texto" maxlength="500" placeholder="Escribí un recordatorio para todos…" />
@@ -97,6 +103,11 @@ export async function render(el, ctx) {
   };
 
   el.onclick = async (e) => {
+    if (e.target.closest('[data-badge-on]')) {
+      await ctx.activarNumeroIcono?.();
+      if (!ctx.necesitaPermisoIcono?.()) q('[data-badge-tip]')?.remove();
+      return;
+    }
     const v = e.target.closest('[data-visto]');
     if (v) {
       v.disabled = true;
