@@ -71,6 +71,8 @@ function showApp() {
   $$('.comercial-only').forEach((el) => el.classList.toggle('hidden', !me.acceso_comercial));
   // Oficina (tareas y stock): solo usuarios con acceso a Oficina (felipe y andrea)
   $$('.oficina-only').forEach((el) => el.classList.toggle('hidden', !me.acceso_oficina));
+  // Cuadrados solo para ciertos usuarios (ej. Tareas pendientes Felipe: felipe y andrea)
+  $$('.solo-usuarios').forEach((el) => el.classList.toggle('hidden', !el.dataset.usuarios.split(',').includes(me.username)));
   $('#current-user').innerHTML =
     `<b>${escapeHtml(me.full_name || me.username)}</b><br><small>${isAdmin ? 'Administrador' : 'Usuario'}</small>`;
   toggleSettings(false);
@@ -125,14 +127,15 @@ const MODULES = {
   oficina:          { file: 'oficina',     oficina: true },
   'tareas-oficina': { file: 'oficina',     oficina: true, opts: { abrir: 'tareas' } },
   recordatorios:    { file: 'recordatorios' },
-  'pendientes-felipe': { file: 'pendientes', opts: { persona: 'felipe' } },
+  'pendientes-felipe': { file: 'pendientes', opts: { persona: 'felipe' }, usuarios: ['felipe', 'andrea'] },
   simple:           { file: 'simple' },
 };
 
 async function openModule(name) {
   const mod = MODULES[name];
   if (!mod || (mod.admin && me?.role !== 'admin') || (mod.comercial && !me?.acceso_comercial)
-      || (mod.oficina && !me?.acceso_oficina)) return showPage('home');
+      || (mod.oficina && !me?.acceso_oficina)
+      || (mod.usuarios && !mod.usuarios.includes(me?.username))) return showPage('home');
   showPage('module');
   const el = $('#page-module');
   el.onclick = el.onchange = el.oninput = null; // limpia eventos del módulo anterior
