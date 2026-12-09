@@ -125,6 +125,7 @@ const MODULES = {
   oficina:          { file: 'oficina',     oficina: true },
   'tareas-oficina': { file: 'oficina',     oficina: true, opts: { abrir: 'tareas' } },
   recordatorios:    { file: 'recordatorios' },
+  'pendientes-felipe': { file: 'pendientes', opts: { persona: 'felipe' } },
   simple:           { file: 'simple' },
 };
 
@@ -151,6 +152,16 @@ async function refreshTaskBadges() {
     const b = $(`#badge-tareas-${area}`);
     b.textContent = count || 0;
     b.classList.toggle('hidden', !count);
+  }
+  // Tareas pendientes de Felipe (todas las áreas que cada uno puede ver)
+  if (!ctx.usersBasic.length) await ctx.loadUsersBasic();
+  const felipe = ctx.usersBasic.find((u) => u.username === 'felipe');
+  const bf = $('#badge-pendientes-felipe');
+  if (felipe && bf) {
+    const { count } = await sb.from('tareas').select('id', { count: 'exact', head: true })
+      .eq('asignado_a', felipe.id).neq('estado', 'hecha');
+    bf.textContent = count || 0;
+    bf.classList.toggle('hidden', !count);
   }
 }
 

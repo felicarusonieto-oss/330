@@ -566,3 +566,6 @@ textarea {
 
 /* Aviso para activar el número en el ícono (iPhone) */
 .badge-tip { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fff5f5; border-color: #f5b7b1; }
+
+/* Tareas pendientes de Felipe: vencidas resaltadas */
+.task.late-task { border-left: 4px solid var(--danger); }
