@@ -1,5 +1,5 @@
 // VENTAS: monto total de la venta, quién la hizo, formas de pago con montos,
-// compras asociadas y la diferencia (venta − compras asociadas) calculada sola.
+// compras asociadas, utilidad (venta − descuento − compras), saldo del cliente y descuentos otorgados.
 export async function render(el, ctx) {
   const { sb, esc, money, date, must } = ctx;
   let month = ctx.monthNow();
@@ -24,8 +24,8 @@ export async function render(el, ctx) {
       <table class="table">
         <thead><tr>
           <th>Fecha</th><th>Cliente</th><th>Venta de</th>
-          <th class="num">Total venta</th><th class="num">Compras</th><th class="num">Diferencia</th>
-          <th>Formas de pago</th><th></th>
+          <th class="num">Total venta</th><th class="num">Compras</th><th class="num">Utilidad</th>
+          <th>Formas de pago</th><th class="num">Saldo<br>cliente</th><th class="num">Descuentos<br>otorgados</th><th></th>
         </tr></thead>
         <tbody data-rows></tbody>
       </table>
@@ -33,6 +33,8 @@ export async function render(el, ctx) {
 
   const q = (s) => el.querySelector(s);
   const pagado = (r) => (r.pagos || []).reduce((a, p) => a + Number(p.monto || 0), 0);
+  // Saldo del cliente = total − descuento otorgado − cobrado
+  const saldo = (r) => Math.round((Number(r.precio_final) - Number(r.descuento || 0) - pagado(r)) * 100) / 100;
 
   async function load() {
     q('[data-month-label]').textContent = ctx.monthName(month);
@@ -44,15 +46,16 @@ export async function render(el, ctx) {
     const tot = rows.reduce((a, r) => ({
       venta: a.venta + Number(r.precio_final), compra: a.compra + Number(r.compra_total),
       dif: a.dif + Number(r.utilidad), cobrado: a.cobrado + pagado(r),
-    }), { venta: 0, compra: 0, dif: 0, cobrado: 0 });
-    const pendiente = tot.venta - tot.cobrado;
+      desc: a.desc + Number(r.descuento || 0), saldo: a.saldo + Math.max(saldo(r), 0),
+    }), { venta: 0, compra: 0, dif: 0, cobrado: 0, desc: 0, saldo: 0 });
 
     q('[data-stats]').innerHTML = `
       <div class="stat"><span>Ventas del mes</span><b>${money(tot.venta)}</b></div>
       <div class="stat"><span>Compras asociadas</span><b>${money(tot.compra)}</b></div>
-      <div class="stat"><span>Diferencia</span><b class="${tot.dif < 0 ? 'neg' : 'pos'}">${money(tot.dif)}</b></div>
-      <div class="stat"><span>Cobrado</span><b>${money(tot.cobrado)}</b>
-        ${pendiente > 0.009 ? `<small class="neg"> · falta ${money(pendiente)}</small>` : ''}</div>`;
+      <div class="stat stat-soft"><span>Utilidad</span><b>${money(tot.dif)}</b></div>
+      <div class="stat"><span>Cobrado</span><b>${money(tot.cobrado)}</b></div>
+      <div class="stat"><span>Saldo de clientes</span><b class="saldo ${tot.saldo > 0.009 ? 'neg' : 'pos'}">${money(tot.saldo)}</b></div>
+      <div class="stat"><span>Descuentos otorgados</span><b>${money(tot.desc)}</b></div>`;
 
     // Totales por forma de pago y por quién vendió
     const byMedio = {}, byVend = {};
@@ -68,7 +71,8 @@ export async function render(el, ctx) {
       <div class="chips-row"><small class="muted">Venta de:</small>${chips(byVend)}</div>` : '';
 
     q('[data-rows]').innerHTML = rows.length ? rows.map((r) => {
-      const falta = Number(r.precio_final) - pagado(r);
+      const falta = saldo(r);
+      const desc = Number(r.descuento || 0);
       return `
       <tr>
         <td>${date(r.fecha)}</td>
@@ -76,15 +80,18 @@ export async function render(el, ctx) {
         <td>${esc(r.vendedor) || '<span class="muted">—</span>'}</td>
         <td class="num"><b>${money(r.precio_final)}</b></td>
         <td class="num">${money(r.compra_total)} <small>(${r.compras_cant})</small></td>
-        <td class="num"><b class="${r.utilidad < 0 ? 'neg' : 'pos'}">${money(r.utilidad)}</b></td>
-        <td>${ctx.pagosResumen(r.pagos)}${falta > 0.009 ? `<br><small class="neg">Falta ${money(falta)}</small>` : ''}</td>
+        <td class="num util-soft ${r.utilidad < 0 ? 'neg' : ''}">${money(r.utilidad)}</td>
+        <td>${ctx.pagosResumen(r.pagos)}</td>
+        <td class="num">${falta > 0.009 ? `<b class="saldo neg">${money(falta)}</b>`
+          : falta < -0.009 ? `<b class="saldo">Sobra ${money(-falta)}</b>` : '<b class="saldo pos">✓ $ 0</b>'}</td>
+        <td class="num">${desc ? money(desc) : '<span class="muted">—</span>'}</td>
         <td class="actions">
           <button class="btn small" data-edit="${r.id}">Editar</button>
           <button class="btn small danger" data-del="${r.id}">Borrar</button>
         </td>
       </tr>`;
     }).join('')
-      : '<tr><td colspan="8" class="empty">No hay ventas cargadas en este mes.</td></tr>';
+      : '<tr><td colspan="10" class="empty">No hay ventas cargadas en este mes.</td></tr>';
   }
 
   el.onclick = async (e) => {
@@ -147,6 +154,13 @@ export async function render(el, ctx) {
 
         ${ctx.pagosHtml(venta?.pagos || [], 'Cobrado')}
 
+        <div class="descuento-box">
+          <label>Descuento otorgado <small class="muted">(lo que se cobró de menos)</small>
+            <span class="iva-input"><input name="descuento" inputmode="decimal" placeholder="$ 0" value="${venta && Number(venta.descuento) ? venta.descuento : ''}" />
+            <button type="button" class="btn small" data-desc-saldo title="Pone como descuento lo que falta cobrar">Pasar saldo a descuento</button></span>
+          </label>
+        </div>
+
         <div class="section-title"><h3>Compras asociadas</h3></div>
         <div data-sel>${selHtml()}</div>
         <div data-pool>${poolHtml()}</div>
@@ -154,25 +168,36 @@ export async function render(el, ctx) {
         <div class="totals-box">
           <div><span>Total venta</span><b data-t-venta>$ 0</b></div>
           <div><span>Compras asociadas</span><b data-t-compra>$ 0</b></div>
-          <div><span>Diferencia</span><b data-t-dif>$ 0</b></div>
+          <div><span>Descuento</span><b data-t-desc>$ 0</b></div>
+          <div><span>Utilidad</span><b data-t-dif class="util-soft">$ 0</b></div>
         </div>`,
       init(f) {
         const total = () => ctx.num(f.precio_final.value);
-        const updPagos = ctx.bindPagos(f, total);
+        const desc = () => ctx.num(f.descuento.value);
+        // Lo que hay que cobrar = total − descuento otorgado
+        const updPagos = ctx.bindPagos(f, () => total() - desc());
         const recalc = () => {
           const compra = sel.reduce((a, c) => a + Number(c.monto), 0);
-          const dif = total() - compra;
+          const dif = total() - desc() - compra;
           f.querySelector('[data-t-venta]').textContent = money(total());
           f.querySelector('[data-t-compra]').textContent = money(compra);
+          f.querySelector('[data-t-desc]').textContent = money(desc());
           const d = f.querySelector('[data-t-dif]');
           d.textContent = money(dif);
-          d.className = dif < 0 ? 'neg' : 'pos';
+          d.className = 'util-soft' + (dif < 0 ? ' neg' : '');
           updPagos();
         };
         f.oninput = recalc;
         f.onclick = (e) => {
           const b = e.target.closest('button');
           if (!b) return;
+          if (b.matches('[data-desc-saldo]')) {
+            const cobrado = ctx.readPagos(f).reduce((a, p) => a + p.monto, 0);
+            const falta = Math.round((total() - cobrado) * 100) / 100;
+            if (falta <= 0) { ctx.toast('No falta cobrar nada.'); return; }
+            f.descuento.value = falta.toFixed(2).replace('.', ',');
+            return recalc();
+          }
           if (b.dataset.link) {
             const c = pool.find((x) => x.id === Number(b.dataset.link));
             pool = pool.filter((x) => x !== c); sel.push(c);
@@ -190,6 +215,8 @@ export async function render(el, ctx) {
         if (!f.fecha.value) throw new Error('Poné la fecha de la venta.');
         const total = ctx.num(f.precio_final.value);
         if (!total) throw new Error('Poné el monto total de la venta.');
+        const descuento = ctx.num(f.descuento.value);
+        if (descuento < 0 || descuento > total) throw new Error('El descuento no puede ser mayor que el total de la venta.');
         const pagos = ctx.readPagos(f);
         ctx.validarPagos(pagos);
         must(await sb.rpc('guardar_venta', { p: {
@@ -198,6 +225,7 @@ export async function render(el, ctx) {
           cliente: f.cliente.value,
           descripcion: f.descripcion.value,
           precio_final: total,
+          descuento,
           vendedor: f.vendedor.value,
           pagos,
           compra_ids: sel.map((c) => c.id),

@@ -1,4 +1,4 @@
 {
-  "version": "2026-12-14.1",
-  "notes": "Compras: columna de retenciones (monto a mano, se suma al total)"
+  "version": "2026-12-15.1",
+  "notes": "Ventas: saldo del cliente destacado, utilidad discreta y columna de descuentos otorgados"
 }
