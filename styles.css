@@ -371,7 +371,7 @@ textarea {
 .alert-new small { color: var(--muted); }
 
 /* Compras: IVA y total */
-.iva-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 0.9fr; gap: 0 12px; align-items: end; }
+.iva-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 0.9fr; gap: 0 12px; align-items: end; }
 .iva-input { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
 .iva-input input { margin: 0; }
 .iva-input .btn { white-space: nowrap; padding: 9px 8px; }

@@ -1,5 +1,5 @@
 // COMPRAS: una carpeta por mes (desde mayo 2026, se agrega sola cada mes nuevo).
-// Cada compra: proveedor, cliente, detalle, monto sin IVA, IVA 10,5%, IVA 21% y total.
+// Cada compra: proveedor, cliente, detalle, monto sin IVA, IVA 10,5%, IVA 21%, retenciones (a mano) y total.
 // El total ("monto") es lo que se suma a la venta asociada.
 const INICIO = '2026-05'; // primera carpeta
 
@@ -47,7 +47,7 @@ export async function render(el, ctx) {
         <table class="table compras-table">
           <thead><tr>
             <th>Fecha</th><th>Proveedor</th><th>Cliente</th><th>Detalle</th>
-            <th class="num">Sin IVA</th><th class="num">IVA 10,5%</th><th class="num">IVA 21%</th><th class="num">Total</th>
+            <th class="num">Sin IVA</th><th class="num">IVA 10,5%</th><th class="num">IVA 21%</th><th class="num">Retenciones</th><th class="num">Total</th>
             <th>Forma de pago</th><th>Venta de</th><th></th>
           </tr></thead>
           <tbody data-rows></tbody>
@@ -76,9 +76,9 @@ export async function render(el, ctx) {
   // ---------------------------------------------------------- carpetas
   async function loadFolders() {
     const list = meses();
-    const data = must(await sb.from('compras').select('fecha, monto, neto, iva_105, iva_21').gte('fecha', periodo(INICIO)));
+    const data = must(await sb.from('compras').select('fecha, monto, neto, iva_105, iva_21, retenciones').gte('fecha', periodo(INICIO)));
     const tot = {};
-    list.forEach((ym) => { tot[ym] = { total: 0, neto: 0, iva: 0, cant: 0 }; });
+    list.forEach((ym) => { tot[ym] = { total: 0, neto: 0, iva: 0, ret: 0, cant: 0 }; });
     data.forEach((r) => {
       const t = tot[r.fecha.slice(0, 7)];
       if (!t) return;
@@ -86,6 +86,7 @@ export async function render(el, ctx) {
       t.total += Number(r.monto);
       t.neto += Number(neto(r));
       t.iva += Number(r.iva_105) + Number(r.iva_21);
+      t.ret += Number(r.retenciones || 0);
     });
     const sum = (k) => list.reduce((a, ym) => a + tot[ym][k], 0);
     const total = sum('total');
@@ -98,6 +99,7 @@ export async function render(el, ctx) {
         <small>${list.length} ${list.length === 1 ? 'mes' : 'meses'}</small></div>
       <div><span>Total sin IVA</span><b>${money(sum('neto'))}</b><small>neto de las compras</small></div>
       <div><span>IVA de compras</span><b>${money(sum('iva'))}</b><small>10,5% + 21%</small></div>
+      <div><span>Retenciones</span><b>${money(sum('ret'))}</b><small>cargadas a mano</small></div>
       <div><span>Mes con más compras</span><b>${tot[mejor].total ? ctx.monthName(mejor) : '—'}</b>
         <small>${tot[mejor].total ? money(tot[mejor].total) : 'Sin compras todavía'}</small></div>`;
 
@@ -150,8 +152,8 @@ export async function render(el, ctx) {
 
     const s = rows.reduce((a, r) => ({
       neto: a.neto + Number(neto(r)), i105: a.i105 + Number(r.iva_105),
-      i21: a.i21 + Number(r.iva_21), total: a.total + Number(r.monto),
-    }), { neto: 0, i105: 0, i21: 0, total: 0 });
+      i21: a.i21 + Number(r.iva_21), ret: a.ret + Number(r.retenciones || 0), total: a.total + Number(r.monto),
+    }), { neto: 0, i105: 0, i21: 0, ret: 0, total: 0 });
     const sinVenta = rows.filter((r) => !r.venta_id).length;
 
     q('[data-stats]').innerHTML = `
@@ -159,6 +161,7 @@ export async function render(el, ctx) {
       <div class="stat"><span>Sin IVA</span><b>${money(s.neto)}</b></div>
       <div class="stat"><span>IVA 10,5%</span><b>${money(s.i105)}</b></div>
       <div class="stat"><span>IVA 21%</span><b>${money(s.i21)}</b></div>
+      <div class="stat"><span>Retenciones</span><b>${money(s.ret)}</b></div>
       <div class="stat"><span>Compras</span><b>${rows.length}</b>${sinVenta ? ` <small class="neg">(${sinVenta} sin venta)</small>` : ''}</div>`;
 
     const byProv = {}, byVend = {};
@@ -182,6 +185,7 @@ export async function render(el, ctx) {
         <td class="num">${money(neto(r))}</td>
         <td class="num">${Number(r.iva_105) ? money(r.iva_105) : '<span class="muted">—</span>'}</td>
         <td class="num">${Number(r.iva_21) ? money(r.iva_21) : '<span class="muted">—</span>'}</td>
+        <td class="num">${Number(r.retenciones) ? money(r.retenciones) : '<span class="muted">—</span>'}</td>
         <td class="num"><b>${money(r.monto)}</b></td>
         <td>${ctx.pagosResumen(r.pagos)}</td>
         <td>${r.vendedor ? `<b>${esc(r.vendedor)}</b>` : '<span class="muted">—</span>'}
@@ -192,13 +196,13 @@ export async function render(el, ctx) {
           <button class="btn small danger" data-del="${r.id}">Borrar</button>
         </td>
       </tr>`).join('')
-      : '<tr><td colspan="11" class="empty">No hay compras en este mes.</td></tr>';
+      : '<tr><td colspan="12" class="empty">No hay compras en este mes.</td></tr>';
 
     q('[data-foot]').innerHTML = rows.length ? `
       <tr class="total-row">
         <td colspan="4"><b>Totales del mes</b></td>
         <td class="num">${money(s.neto)}</td><td class="num">${money(s.i105)}</td>
-        <td class="num">${money(s.i21)}</td><td class="num"><b>${money(s.total)}</b></td>
+        <td class="num">${money(s.i21)}</td><td class="num">${money(s.ret)}</td><td class="num"><b>${money(s.total)}</b></td>
         <td colspan="3"></td>
       </tr>` : '';
   }
@@ -276,9 +280,10 @@ export async function render(el, ctx) {
             <span class="iva-input"><input name="iva_21" inputmode="decimal" placeholder="$ 0" value="${c && Number(c.iva_21) ? c.iva_21 : ''}" />
             <button type="button" class="btn small" data-calc="21" title="Calcular 21% del monto sin IVA">21%</button></span>
           </label>
+          <label>Retenciones <input name="retenciones" inputmode="decimal" placeholder="$ 0" value="${c && Number(c.retenciones) ? c.retenciones : ''}" /></label>
           <div class="iva-total"><span>Total</span><b data-total>$ 0</b></div>
         </div>
-        <p class="hint" style="margin-top:-4px">Tocá <b>10,5%</b> o <b>21%</b> para calcular el IVA sobre el monto sin IVA. El total se suma solo.</p>
+        <p class="hint" style="margin-top:-4px">Tocá <b>10,5%</b> o <b>21%</b> para calcular el IVA sobre el monto sin IVA. Las retenciones van a mano (no siempre son iguales). El total se suma solo.</p>
 
         <div class="grid2">
           <label>Venta de
@@ -296,7 +301,7 @@ export async function render(el, ctx) {
         </div>
         ${ctx.pagosHtml(c?.pagos || [], 'Pagado')}`,
       init(f) {
-        const totalCompra = () => ctx.num(f.neto.value) + ctx.num(f.iva_105.value) + ctx.num(f.iva_21.value);
+        const totalCompra = () => ctx.num(f.neto.value) + ctx.num(f.iva_105.value) + ctx.num(f.iva_21.value) + ctx.num(f.retenciones.value);
         const updPagos = ctx.bindPagos(f, totalCompra);
         const recalc = () => {
           f.querySelector('[data-total]').textContent = money(totalCompra());
@@ -320,14 +325,15 @@ export async function render(el, ctx) {
       },
       async submit(f, otra) {
         const n = ctx.num(f.neto.value), i105 = ctx.num(f.iva_105.value), i21 = ctx.num(f.iva_21.value);
+        const ret = ctx.num(f.retenciones.value);
         const data = {
           fecha: f.fecha.value,
           proveedor: (f.prov_sel.value === '__otro' ? f.prov_otro.value : f.prov_sel.value).trim(),
           vendedor: f.vendedor.value,
           cliente: f.cliente.value.trim(),
           detalle: f.detalle.value.trim(),
-          neto: n, iva_105: i105, iva_21: i21,
-          monto: Math.round((n + i105 + i21) * 100) / 100,
+          neto: n, iva_105: i105, iva_21: i21, retenciones: ret,
+          monto: Math.round((n + i105 + i21 + ret) * 100) / 100,
           venta_id: f.venta_id.value ? Number(f.venta_id.value) : null,
         };
         if (!data.proveedor) throw new Error(f.prov_sel.value === '__otro' ? 'Escribí el nombre del proveedor.' : 'Elegí el proveedor.');
