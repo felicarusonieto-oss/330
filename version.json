@@ -1,4 +1,4 @@
 {
-  "version": "2026-12-15.1",
-  "notes": "Ventas: saldo del cliente destacado, utilidad discreta y columna de descuentos otorgados"
+  "version": "2026-12-15.2",
+  "notes": "Ventas: aviso de pago repetido del mismo cliente antes de guardar"
 }

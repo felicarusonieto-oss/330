@@ -109,6 +109,44 @@ export async function render(el, ctx) {
     }
   };
 
+  // ---------------------------------------------------------- pagos repetidos
+  // Avisa (sin cambiar nada) si un pago NUEVO tiene la misma forma de pago y el mismo monto
+  // que otro pago del mismo cliente: en esta misma venta o en otra venta suya.
+  // Los pagos que la venta ya tenía guardados no vuelven a avisar.
+  const claveCli = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const clavePago = (p) => `${p.medio}|${Math.round(Number(p.monto) * 100)}`;
+  const medioTxt = (m) => ctx.MEDIOS_PAGO[m] || m;
+  async function pagosRepetidos(cliente, pagos, venta) {
+    // Pagos nuevos = los que superan a los que ya estaban guardados en esta venta
+    const ya = {};
+    (venta?.pagos || []).forEach((p) => { const k = clavePago(p); ya[k] = (ya[k] || 0) + 1; });
+    const nuevos = pagos.filter((p) => { const k = clavePago(p); if (ya[k]) { ya[k]--; return false; } return true; });
+    if (!nuevos.length) return '';
+
+    const avisos = [];
+    // 1) Repetido dentro de esta misma venta
+    const cuenta = {};
+    pagos.forEach((p) => { const k = clavePago(p); cuenta[k] = (cuenta[k] || 0) + 1; });
+    const vistos = new Set();
+    nuevos.forEach((p) => {
+      const k = clavePago(p);
+      if (cuenta[k] > 1 && !vistos.has(k)) { vistos.add(k); avisos.push(`• ${medioTxt(p.medio)} ${money(p.monto)} está cargado ${cuenta[k]} veces en esta venta.`); }
+    });
+    // 2) Mismo pago en otra venta del mismo cliente
+    const cli = claveCli(cliente);
+    if (cli) {
+      const otras = must(await sb.from('ventas').select('id, fecha, cliente, pagos')
+        .ilike('cliente', `%${cliente.trim().replace(/[%_]/g, '')}%`).limit(200))
+        .filter((v) => v.id !== venta?.id && claveCli(v.cliente) === cli);
+      nuevos.forEach((p) => {
+        const k = clavePago(p);
+        const en = otras.filter((v) => (v.pagos || []).some((x) => clavePago(x) === k));
+        en.forEach((v) => avisos.push(`• ${medioTxt(p.medio)} ${money(p.monto)} ya figura en otra venta de ${cliente.trim()} (${date(v.fecha)}).`));
+      });
+    }
+    return [...new Set(avisos)].join('\n');
+  }
+
   // ---------------------------------------------------------- formulario
   async function edit(venta) {
     const [asociadas, libres] = [
@@ -219,6 +257,10 @@ export async function render(el, ctx) {
         if (descuento < 0 || descuento > total) throw new Error('El descuento no puede ser mayor que el total de la venta.');
         const pagos = ctx.readPagos(f);
         ctx.validarPagos(pagos);
+        const aviso = await pagosRepetidos(f.cliente.value, pagos, venta);
+        if (aviso && !ctx.confirm(`⚠️ Ojo, este pago parece repetido:\n\n${aviso}\n\nRevisá si ya estaba cargado.\n\n¿Está bien así? (Aceptar = guardar igual · Cancelar = volver a revisar)`)) {
+          throw new Error('No se guardó: revisá los pagos repetidos y volvé a tocar Guardar.');
+        }
         must(await sb.rpc('guardar_venta', { p: {
           id: venta?.id ?? null,
           fecha: f.fecha.value,
