@@ -518,6 +518,16 @@ textarea {
 .simple-avatar { width: 42px; height: 42px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 18px; }
 .simple-done { font-size: 48px; color: var(--ok); font-weight: 900; }
 .simple-vacio { text-align: center; font-size: 44px; padding: 18px; color: var(--muted); }
+/* Audio: botón grande, es lo principal */
+.simple-play { width: 120px; height: 120px; border-radius: 50%; border: 0; background: var(--primary); color: #fff; font-size: 60px; cursor: pointer; box-shadow: 0 10px 26px rgba(31,78,121,.35); align-self: center; flex-shrink: 0; }
+.simple-play.sonando { background: var(--ok); animation: sonando 1s infinite; }
+@keyframes sonando { 0%,100% { box-shadow: 0 0 0 0 rgba(30,132,73,.55); } 50% { box-shadow: 0 0 0 16px rgba(30,132,73,0); } }
+.simple-audio { display: none; }
+.simple-rec-actions .simple-play { margin: 4px auto 16px; display: block; }
+/* Lo que es para él: su nombre grande, en rojo */
+.simple-yo { color: var(--danger); font-size: 36px; font-weight: 900; letter-spacing: .04em; line-height: 1.1; }
+.simple-card.para-mi { border: 3px solid var(--danger); background: #fff5f4; }
+.simple-nombre { color: var(--danger); font-size: 1.6em; font-weight: 900; text-transform: uppercase; }
 @media (max-width: 720px) {
   .simple-mic { width: 130px; height: 130px; font-size: 60px; }
   .simple-ok, .simple-no { width: 84px; height: 84px; font-size: 42px; }

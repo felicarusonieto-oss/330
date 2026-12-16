@@ -10,13 +10,27 @@ export async function render(el, ctx) {
   const nombre = (id) => { const n = ctx.userName(id); return n.charAt(0).toUpperCase() + n.slice(1); };
   const inicial = (id) => nombre(id).charAt(0);
 
+  // Su nombre, grande y en rojo, en todo lo que es para él
+  const miNombre = nombre(meId);
+  const yoHtml = `<div class="simple-yo">👤 ${esc(miNombre.toUpperCase())}</div>`;
+  const reNombre = new RegExp(`\\b(${[ctx.me.username, miNombre].filter(Boolean)
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'gi');
+  const meMenciona = (txt) => { reNombre.lastIndex = 0; return !!txt && reNombre.test(txt); };
+  const marcarNombre = (txt) => esc(txt).replace(reNombre, (m) => `<b class="simple-nombre">${m}</b>`);
+
+  // Audio: un botón grande 🔊 (es lo principal); el reproductor queda escondido
+  const audioBtn = (path) => `
+    <button type="button" class="simple-play" data-play aria-label="Escuchar audio">🔊</button>
+    <audio class="simple-audio" preload="none" data-adj="${esc(path)}"></audio>`;
+
   el.innerHTML = `
     <div class="simple" data-simple>
       <section class="simple-rec-box">
         <button class="simple-mic" data-mic aria-label="Grabar audio">🎤</button>
         <div class="simple-rec-status" data-rec-status></div>
         <div class="simple-rec-actions hidden" data-rec-actions>
-          <audio controls data-rec-preview></audio>
+          <button type="button" class="simple-play" data-play aria-label="Escuchar lo que grabé">🔊</button>
+          <audio class="simple-audio" data-rec-preview></audio>
           <div class="simple-rec-btns">
             <button class="simple-ok" data-enviar aria-label="Enviar audio">✓</button>
             <button class="simple-no" data-descartar aria-label="Borrar audio">✕</button>
@@ -47,11 +61,12 @@ export async function render(el, ctx) {
     const vistos = new Set((vs.data || []).map((v) => v.recordatorio_id));
 
     q('[data-tareas]').innerHTML = tareas.length ? tareas.map((t) => `
-      <div class="simple-card ${t.visto_at ? '' : 'nueva'}">
+      <div class="simple-card para-mi ${t.visto_at ? '' : 'nueva'}">
         <div class="simple-media">
-          ${t.foto_path ? ctx.adjuntosHtml(t.foto_path, null, 'grande') : '<div class="simple-noimg">🔧</div>'}
-          ${t.audio_path ? ctx.adjuntosHtml(null, t.audio_path, 'grande') : ''}
-          <small class="simple-txt">${esc(t.titulo)}</small>
+          ${yoHtml}
+          ${t.audio_path ? audioBtn(t.audio_path) : ''}
+          ${t.foto_path ? ctx.adjuntosHtml(t.foto_path, null, 'grande') : t.audio_path ? '' : '<div class="simple-noimg">🔧</div>'}
+          <small class="simple-txt">${marcarNombre(t.titulo)}</small>
         </div>
         <div class="simple-side">
           <span class="simple-avatar" title="${esc(nombre(t.creado_por))}">${esc(inicial(t.creado_por))}</span>
@@ -64,12 +79,14 @@ export async function render(el, ctx) {
 
     q('[data-recs]').innerHTML = recs.length ? recs.map((r) => {
       const visto = vistos.has(r.id) || r.creado_por === meId;
+      const paraMi = meMenciona(r.texto);
       return `
-      <div class="simple-card ${visto ? 'vista' : 'nueva'}">
+      <div class="simple-card ${paraMi ? 'para-mi' : ''} ${visto ? 'vista' : 'nueva'}">
         <div class="simple-media">
+          ${paraMi ? yoHtml : ''}
+          ${r.audio_path ? audioBtn(r.audio_path) : ''}
           ${r.foto_path ? ctx.adjuntosHtml(r.foto_path, null, 'grande') : ''}
-          ${r.audio_path ? ctx.adjuntosHtml(null, r.audio_path, 'grande') : ''}
-          ${r.texto ? `<small class="simple-txt">${esc(r.texto)}</small>` : ''}
+          ${r.texto ? `<small class="simple-txt">${marcarNombre(r.texto)}</small>` : ''}
           ${!r.foto_path && !r.audio_path && !r.texto ? '<div class="simple-noimg">📢</div>' : ''}
         </div>
         <div class="simple-side">
@@ -148,9 +165,27 @@ export async function render(el, ctx) {
     } finally { btn.disabled = false; }
   }
 
+  // ---------------------------------------------------------- escuchar audio (botón grande)
+  const quieto = (btn) => { btn.classList.remove('sonando'); btn.textContent = '🔊'; };
+  async function tocarAudio(btn) {
+    const audio = btn.nextElementSibling;
+    if (!audio || audio.tagName !== 'AUDIO') return;
+    if (!audio.paused) { audio.pause(); return quieto(btn); }
+    // Para cualquier otro audio que esté sonando
+    el.querySelectorAll('[data-play].sonando').forEach((b) => { b.nextElementSibling.pause(); quieto(b); });
+    if (!audio.src) await ctx.hidratarAdjuntos(btn.parentElement);
+    audio.onended = () => quieto(btn);
+    audio.onpause = () => quieto(btn);
+    try {
+      btn.classList.add('sonando'); btn.textContent = '⏸';
+      await audio.play();
+    } catch { quieto(btn); ctx.toast('🔊 ✕'); }
+  }
+
   el.onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.matches('[data-play]')) return tocarAudio(b);
     if (b.matches('[data-mic]')) return rec && rec.state === 'recording' ? rec.stop() : empezar();
     if (b.matches('[data-descartar]')) return descartar();
     if (b.matches('[data-enviar]')) return enviar(b);
