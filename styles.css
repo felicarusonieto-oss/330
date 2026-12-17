@@ -586,3 +586,26 @@ textarea {
 
 /* Tareas pendientes de Felipe: vencidas resaltadas */
 .task.late-task { border-left: 4px solid var(--danger); }
+
+/* ---------- Presupuestos ---------- */
+.presu-form select, .presu-form input:not([type=checkbox]) { width: 100%; }
+.presu-checks label.check input { width: auto; margin: 0; }
+.presu-checks { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.dvh-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 10px; }
+.presu-avisos { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.presu-aviso { border-radius: 10px; padding: 10px 14px; font-size: 15px; border: 1px solid; }
+.presu-aviso.error { background: #fdecea; border-color: #f3b4ad; color: #a3261a; font-weight: 700; }
+.presu-aviso.warn  { background: #fff6dd; border-color: #f1d488; color: #7a5300; font-weight: 600; }
+.presu-aviso.info  { background: #eef4fb; border-color: #c9dcf0; color: #2d4f73; }
+.presu-code { font-size: 18px; font-weight: 800; background: #fff3c4; border-radius: 6px; padding: 1px 8px; }
+.presu-table td { vertical-align: top; }
+.presu-corte { white-space: nowrap; line-height: 1.6; }
+.presu-corte b { font-size: 15px; }
+.presu-grupo { margin: 20px 0 8px; }
+.presu-tip { padding: 0 !important; margin-bottom: 8px; }
+.presu-tip > .btn { margin: 0 12px 12px; }
+.presu-tip-head { width: 100%; display: flex; gap: 10px; align-items: center; background: none; border: 0; padding: 14px 16px; font-size: 15px; text-align: left; cursor: pointer; }
+.presu-tip-head span { margin-left: auto; color: var(--muted); }
+@media (max-width: 700px) { .presu-corte { white-space: normal; } .dvh-row { grid-template-columns: 1fr; } }
+.presu-stats .stat > * { display: block; }
+.presu-stats .stat small { color: var(--muted); margin-top: 2px; }

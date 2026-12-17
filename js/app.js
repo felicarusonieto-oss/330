@@ -121,6 +121,7 @@ const V = new URL(import.meta.url).search;
 const MODULES = {
   ventas:           { file: 'ventas',      comercial: true },
   compras:          { file: 'compras',     comercial: true },
+  presupuestos:     { file: 'presupuestos', comercial: true },
   monotributo:      { file: 'monotributo', admin: true },
   gastos:           { file: 'gastos',      admin: true },
   'tareas-taller':  { file: 'tareas',      opts: { area: 'taller' } },
