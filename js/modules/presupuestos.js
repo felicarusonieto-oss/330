@@ -36,6 +36,7 @@ const interp = (curva, x) => {
 export async function render(el, ctx) {
   const { sb, esc, must } = ctx;
   const mm = (n) => `${Math.round(n).toLocaleString('es-AR')}`;
+  const mm1 = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 });
   const kg = (n) => `${n.toLocaleString('es-AR', { maximumFractionDigits: 1 })} kg`;
 
   // ---------------------------------------------------------- datos
@@ -51,13 +52,15 @@ export async function render(el, ctx) {
   let pesos = {};               // código -> kg/m
   let descCat = {};             // código -> descripción en el catálogo
   let stock = [];               // filas de stock (perfil, medida, cantidad, acabado)
+  let alojamientos = [];        // variantes de perfil según el espacio para el vidrio
 
   async function cargarLinea() {
     const ids = tipologias.filter((t) => t.catalogo_id === lineaId).map((t) => t.id);
-    const [pf, cat, st] = await Promise.all([
+    const [pf, cat, st, al] = await Promise.all([
       sb.from('presup_tipologia_perfiles').select('*').in('tipologia_id', ids.length ? ids : [0]).order('orden').limit(5000),
       sb.from('catalogo').select('codigo, descripcion, peso_kg_m, catalogo_id').limit(5000),
       sb.from('stock').select('perfil, medida, cantidad, acabado').limit(5000),
+      sb.from('presup_alojamientos').select('*').eq('catalogo_id', lineaId).order('alojamiento'),
     ]);
     perfilesCache = {};
     must(pf).forEach((r) => (perfilesCache[r.tipologia_id] ||= []).push(r));
@@ -66,6 +69,7 @@ export async function render(el, ctx) {
     must(cat).sort((a, b) => (a.catalogo_id === lineaId ? 1 : 0) - (b.catalogo_id === lineaId ? 1 : 0))
       .forEach((c) => { if (c.peso_kg_m) pesos[c.codigo] = Number(c.peso_kg_m); descCat[c.codigo] = c.descripcion; });
     stock = st.data || [];
+    alojamientos = (al.data || []).map((a) => ({ ...a, alojamiento: Number(a.alojamiento) }));
   }
 
   el.innerHTML = `
@@ -121,10 +125,10 @@ export async function render(el, ctx) {
     const e = estado;
     if (e.vidrio === 'dvh') {
       const esp = espesorDe(e.dvh1) + Number(e.cam) + espesorDe(e.dvh2);
-      return { esp, kgm2: kgVidrio(e.dvh1) + kgVidrio(e.dvh2), txt: `DVH ${e.dvh1} / ${e.cam} / ${e.dvh2} (${mm(esp)} mm)` };
+      return { esp, simple: false, kgm2: kgVidrio(e.dvh1) + kgVidrio(e.dvh2), txt: `DVH ${e.dvh1} / ${e.cam} / ${e.dvh2} (${mm(esp)} mm)` };
     }
-    if (e.vidrio === 'laminado') return { esp: espesorDe(e.lam), kgm2: kgVidrio(e.lam), txt: `Laminado ${e.lam}` };
-    return { esp: Number(e.esp), kgm2: kgVidrio(e.esp), txt: `${e.vidrio === 'templado' ? 'Templado' : 'Crudo'} ${e.esp} mm` };
+    if (e.vidrio === 'laminado') return { esp: espesorDe(e.lam), simple: true, kgm2: kgVidrio(e.lam), txt: `Laminado ${e.lam} (${mm1(espesorDe(e.lam))} mm)` };
+    return { esp: Number(e.esp), simple: true, kgm2: kgVidrio(e.esp), txt: `${e.vidrio === 'templado' ? 'Templado' : 'Crudo'} ${e.esp} mm` };
   }
 
   function drawCalcular() {
@@ -202,30 +206,24 @@ export async function render(el, ctx) {
     const avisos = [];     // { nivel: 'error' | 'warn' | 'info', txt }
     const aviso = (nivel, txt) => avisos.push({ nivel, txt });
 
-    // --- vidrio → qué perfiles y contravidrios van
-    let clase;
-    if (v.esp <= 8) clase = 'simple';
-    else if (v.esp <= 15) clase = 'medio';
-    else if (v.esp <= 26) clase = 'dvh';
-    else clase = 'no';
-    if (clase === 'no') aviso('error', `El vidrio ${v.txt} no entra en la línea: el alojamiento máximo es de 29 mm (vidrio de hasta 26 mm con burletes finos).`);
-    if (clase === 'medio') aviso('warn', `Vidrio de ${mm(v.esp)} mm: no entra en el perfil para vidrio simple (hasta 8 mm). Se usan los perfiles para DVH y el contravidrio 8007 (18 mm). Verificá los burletes.`);
-    if (clase === 'dvh' && v.esp < 20) aviso('warn', `Vidrio de ${mm(v.esp)} mm en contravidrio de 29 mm: hacen falta burletes gruesos (B31).`);
-    if (clase === 'simple' && v.esp < 4) aviso('info', 'Vidrio de 3 mm: con contravidrio de 11 mm hay que usar burletes gruesos.');
+    // --- vidrio → qué perfil va según su alojamiento (espacio para el vidrio)
+    //     Entra si quedan al menos 2 mm para sellar. Vidrio simple: siempre burlete.
+    const SELLADO = 2;
+    const BURLETES = [['B29', 2], ['B30', 3], ['B31', 5]];   // cuña: espesor + 0,5 de compresión
+    const usados = {};   // perfil elegido -> { aloj, hueco, base, notas }
+    let noEntra = [];
+    const perfilPara = (r) => {
+      const ops = alojamientos.filter((a) => a.base === r.perfil).sort((a, b) => a.alojamiento - b.alojamiento);
+      if (!ops.length) return r.perfil;                  // no depende del vidrio
+      const ok = ops.find((a) => a.alojamiento - v.esp >= SELLADO);
+      if (!ok) { noEntra.push(`${r.perfil} (máx. ${mm1(ops[ops.length - 1].alojamiento)} mm)`); return ops[ops.length - 1].perfil; }
+      usados[ok.perfil] = { aloj: Number(ok.alojamiento), hueco: ok.alojamiento - v.esp, base: r.perfil, notas: ok.notas };
+      return ok.perfil;
+    };
 
     const filas = (perfilesCache[t.id] || []).filter((r) => r.tipo === 'normal' || r.tipo === 'contravidrio'
       || (r.tipo === 'premarco' && estado.premarco) || (r.tipo === 'mosquitero' && estado.mosquitero)
       || (r.tipo === 'opcional' && estado.opcionales));
-
-    let curvoSinMedio = false;
-    const perfilPara = (r) => {
-      if (r.tipo === 'contravidrio' && r.perfil_dvh) {
-        if (clase === 'simple') return r.perfil;
-        if (clase === 'medio') { if (r.perfil === '6047') curvoSinMedio = true; return '8007'; }
-        return r.perfil_dvh;
-      }
-      return r.perfil_dvh && clase !== 'simple' ? r.perfil_dvh : r.perfil;
-    };
 
     // Medidas de referencia para los contravidrios ("se replantea"): las de la hoja o del paño
     const ref = (re) => filas.find((r) => re.test(r.descripcion) && r.formula !== '*');
@@ -243,7 +241,20 @@ export async function render(el, ctx) {
         cortes.push({ perfil, desc: r.descripcion, largo: evalF(r.formula, A, H), cant: r.cantidad * U, corte: r.corte, formula: r.formula });
       }
     });
-    if (curvoSinMedio) aviso('warn', 'Para vidrios de 9 a 15 mm el catálogo no tiene contravidrio curvo: se calculó con el recto 8007.');
+    if (noEntra.length) aviso('error', `El vidrio ${v.txt} no entra: necesita ${mm1(v.esp + SELLADO)} mm de alojamiento (vidrio + 2 mm de sellado) y no alcanza en ${[...new Set(noEntra)].join(', ')}.`);
+    // Un aviso por cada alojamiento usado: hueco, sellado y burlete
+    const porAloj = {};
+    Object.entries(usados).forEach(([p, u]) => { (porAloj[u.aloj] ||= { ...u, perfiles: [] }).perfiles.push(p); });
+    Object.values(porAloj).forEach((u) => {
+      const libre = u.hueco - SELLADO;
+      const corrediza = t.grupo === 'corrediza' && !/contravidrio/i.test(u.notas);
+      const b = corrediza ? ['U B60'] : [...BURLETES].reverse().find(([, e]) => e <= u.hueco);
+      let txt = `${u.perfiles.join(', ')} (alojamiento ${mm1(u.aloj)} mm): vidrio de ${mm1(v.esp)} mm, quedan ${mm1(u.hueco)} mm → 2 mm de sellado`;
+      if (v.simple) txt += ` + burlete ${b[0]} (el vidrio simple lleva burlete siempre).`;
+      else txt += libre >= 1.5 ? ` y sobran ${mm1(libre)} mm: puede llevar burlete ${b[0]}.` : '.';
+      aviso('info', txt);
+      if (/no hay/i.test(u.notas)) aviso('warn', `${u.perfiles.join(', ')}: ${u.notas}.`);
+    });
     const malos = cortes.filter((c) => !c.largo || c.largo <= 0);
     if (malos.length) aviso('error', `Las medidas no alcanzan para: ${[...new Set(malos.map((c) => c.desc))].join(', ')}.`);
 
@@ -355,10 +366,10 @@ export async function render(el, ctx) {
           <button class="presu-tip-head" data-abrir="${t.id}"><b>${esc(t.nombre)}</b> <small class="muted">${esc(t.codigo)} · ${filas.length} perfiles</small> <span>${open ? '▲' : '▼'}</span></button>
           ${open ? `
           <table class="table presu-table">
-            <thead><tr><th class="num">Cant.</th><th>Perfil</th><th>DVH</th><th>Descripción</th><th>Medida</th><th>Corte</th><th></th><th></th></tr></thead>
+            <thead><tr><th class="num">Cant.</th><th>Perfil</th><th>Según el vidrio</th><th>Descripción</th><th>Medida</th><th>Corte</th><th></th><th></th></tr></thead>
             <tbody>${filas.map((r) => `<tr>
               <td class="num"><b>${r.cantidad}</b></td><td><b class="presu-code">${esc(r.perfil)}</b></td>
-              <td>${r.perfil_dvh ? `<b class="presu-code">${esc(r.perfil_dvh)}</b>` : '<span class="muted">—</span>'}</td>
+              <td>${variantes(r.perfil)}</td>
               <td>${esc(r.descripcion)}</td><td>${esc(r.formula)}</td><td>${esc(r.corte)}</td>
               <td>${TIPOS[r.tipo] ? `<span class="tag">${TIPOS[r.tipo]}</span>` : ''}</td>
               <td class="actions"><button class="btn small" data-edit-fila="${r.id}">Editar</button></td></tr>`).join('')}</tbody>
@@ -366,7 +377,59 @@ export async function render(el, ctx) {
           <button class="btn small" data-nueva-fila="${t.id}">+ Agregar perfil</button>` : ''}
         </div>`;
       }).join('');
-    }).join('') + '<p class="hint">A = ancho, H = alto (en mm). "*" = se replantea en la abertura armada. Si un perfil o una medida no coincide con lo que usan en el taller, corregilo acá y la calculadora lo toma.</p>';
+    }).join('') + alojHtml() + '<p class="hint">A = ancho, H = alto (en mm). "*" = se replantea en la abertura armada. Si un perfil o una medida no coincide con lo que usan en el taller, corregilo acá y la calculadora lo toma.</p>';
+  }
+
+  // Variantes de un perfil según el vidrio (espacio para el vidrio en mm)
+  const variantes = (perfil) => {
+    const ops = alojamientos.filter((a) => a.base === perfil);
+    return ops.length ? ops.map((a) => `<span class="chip">${esc(a.perfil)} · ${mm1(a.alojamiento)} mm</span>`).join(' ') : '<span class="muted">—</span>';
+  };
+  function alojHtml() {
+    const bases = [...new Set(alojamientos.map((a) => a.base))];
+    return `<h3 class="presu-grupo">Espacio para el vidrio</h3>
+      <div class="card">
+        <p class="hint">El vidrio entra si quedan al menos 2 mm para sellar (vidrio + 2 mm ≤ espacio). Se usa el perfil más chico donde entra.</p>
+        <table class="table presu-table">
+          <thead><tr><th>En la tipología</th><th>Perfil que se usa</th><th class="num">Espacio</th><th class="num">Vidrio hasta</th><th>Nota</th><th></th></tr></thead>
+          <tbody>${bases.map((b) => alojamientos.filter((a) => a.base === b).map((a, i) => `<tr>
+            <td>${i ? '' : `<b class="presu-code">${esc(b)}</b>`}</td><td><b>${esc(a.perfil)}</b></td>
+            <td class="num">${mm1(a.alojamiento)} mm</td><td class="num">${mm1(a.alojamiento - 2)} mm</td>
+            <td><small class="muted">${esc(a.notas)}</small></td>
+            <td class="actions"><button class="btn small" data-edit-aloj="${a.id}">Editar</button></td></tr>`).join('')).join('')}</tbody>
+        </table>
+        <button class="btn small" data-nuevo-aloj>+ Agregar</button>
+      </div>`;
+  }
+  async function editarAloj(a) {
+    const ok = await ctx.openForm({
+      title: a ? `Espacio para vidrio · ${a.perfil}` : 'Agregar espacio para vidrio',
+      html: `
+        <div class="grid3">
+          <label>Perfil en la tipología <input name="base" value="${esc(a?.base ?? '')}" placeholder="Ej: 6035" /></label>
+          <label>Perfil que se usa <input name="perfil" value="${esc(a?.perfil ?? '')}" placeholder="Ej: 6072" /></label>
+          <label>Espacio (mm) <input name="alojamiento" inputmode="decimal" value="${a ? a.alojamiento : ''}" /></label>
+        </div>
+        <label>Nota <input name="notas" value="${esc(a?.notas ?? '')}" /></label>
+        ${a ? '<button type="button" class="btn small danger" data-borrar-aloj>Borrar</button>' : ''}`,
+      init(f) {
+        f.querySelector('[data-borrar-aloj]')?.addEventListener('click', async () => {
+          if (!ctx.confirm(`¿Borrar ${a.perfil} (${mm1(a.alojamiento)} mm) de las variantes de ${a.base}?`)) return;
+          try { must(await sb.from('presup_alojamientos').delete().eq('id', a.id)); document.querySelector('#dlg-form').close(); ctx.toast('Borrado'); await cargarLinea(); draw(); }
+          catch (err) { ctx.toast(err.message); }
+        });
+      },
+      async submit(f) {
+        const data = { base: f.base.value.trim(), perfil: f.perfil.value.trim(),
+          alojamiento: Number(f.alojamiento.value.replace(',', '.')), notas: f.notas.value.trim() };
+        if (!data.base || !data.perfil) throw new Error('Poné los dos códigos de perfil.');
+        if (!(data.alojamiento > 0)) throw new Error('Poné el espacio para el vidrio en mm.');
+        if (a) must(await sb.from('presup_alojamientos').update(data).eq('id', a.id));
+        else must(await sb.from('presup_alojamientos').insert({ ...data, catalogo_id: lineaId }));
+        ctx.toast('Guardado');
+      },
+    });
+    if (ok) { await cargarLinea(); draw(); }
   }
 
   async function editarFila(r, tipId) {
@@ -375,8 +438,7 @@ export async function render(el, ctx) {
       html: `
         <div class="grid3">
           <label>Cantidad <input name="cantidad" inputmode="numeric" value="${r?.cantidad ?? 1}" /></label>
-          <label>Perfil (vidrio simple) <input name="perfil" value="${esc(r?.perfil ?? '')}" /></label>
-          <label>Perfil para DVH <small class="muted">(si cambia)</small> <input name="perfil_dvh" value="${esc(r?.perfil_dvh ?? '')}" /></label>
+          <label>Perfil <input name="perfil" value="${esc(r?.perfil ?? '')}" /></label>
         </div>
         <label>Descripción <input name="descripcion" value="${esc(r?.descripcion ?? '')}" /></label>
         <div class="grid3">
@@ -394,7 +456,7 @@ export async function render(el, ctx) {
       },
       async submit(f) {
         const data = {
-          cantidad: parseInt(f.cantidad.value, 10), perfil: f.perfil.value.trim(), perfil_dvh: f.perfil_dvh.value.trim() || null,
+          cantidad: parseInt(f.cantidad.value, 10), perfil: f.perfil.value.trim(),
           descripcion: f.descripcion.value.trim(), formula: f.formula.value.trim(), corte: f.corte.value.trim(), tipo: f.tipo.value,
         };
         if (!data.cantidad || data.cantidad < 1) throw new Error('Poné la cantidad.');
@@ -444,6 +506,8 @@ export async function render(el, ctx) {
       return editarFila(r, r.tipologia_id);
     }
     if (b.dataset.nuevaFila) return editarFila(null, Number(b.dataset.nuevaFila));
+    if (b.dataset.editAloj) return editarAloj(alojamientos.find((a) => a.id === Number(b.dataset.editAloj)));
+    if (b.dataset.nuevoAloj !== undefined) return editarAloj(null);
   };
 
   await cargarLinea();

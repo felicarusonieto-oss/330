@@ -1,4 +1,4 @@
 {
-  "version": "2026-12-17.1",
-  "notes": "Nuevo: Presupuestos (Línea A30) con cortes, barras de 6 m, rezago, stock y advertencias"
+  "version": "2026-12-18.1",
+  "notes": "Presupuestos: el vidrio se controla con el espacio de cada perfil (2 mm para sellar) y sugiere burlete"
 }
